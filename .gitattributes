@@ -1,0 +1,4 @@
+# Files consumed by bash/makepkg must keep LF on every checkout
+*.sh text eol=lf
+packaging/aur/PKGBUILD text eol=lf
+packaging/aur/.SRCINFO text eol=lf

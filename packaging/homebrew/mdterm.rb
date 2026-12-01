@@ -1,9 +1,9 @@
 class Mdterm < Formula
   desc "Render Markdown files beautifully in the terminal"
   homepage "https://github.com/fasterinnerlooper/mdterm"
+  url "https://github.com/fasterinnerlooper/mdterm/archive/refs/tags/vVERSION_PLACEHOLDER.tar.gz"
   sha256 "SHA256_PLACEHOLDER"
   license "MIT"
-  url "https://github.com/fasterinnerlooper/mdterm/archive/refs/tags/vVERSION_PLACEHOLDER.tar.gz"
 
   depends_on "dotnet@9" => :build
 
@@ -20,7 +20,10 @@ class Mdterm < Formula
 
     system "dotnet", "publish", "MdTerm.csproj",
       "-c", "Release",
-      "--self-contained", "false",
+      # Self-contained single file: a framework-dependent apphost would need
+      # its DLLs alongside and a .NET runtime at run time (dotnet@9 is build-only).
+      "--self-contained", "true",
+      "-p:PublishSingleFile=true",
       "-r", runtime_id,
       "-o", "./bin/install"
 

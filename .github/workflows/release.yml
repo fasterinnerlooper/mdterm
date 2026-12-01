@@ -107,7 +107,7 @@ jobs:
           ref: ${{ needs.resolve.outputs.tag }}
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v4.1.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
 
@@ -151,7 +151,7 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           # upload-artifact does not preserve file modes; restore the exec bit.
-          chmod +x artifacts/mdterm-linux-x64/MdTerm artifacts/mdterm-osx-x64/MdTerm artifacts/mdterm-osx-arm64/MdTerm
+          chmod +x artifacts/mdterm-linux-x64/mdterm artifacts/mdterm-osx-x64/mdterm artifacts/mdterm-osx-arm64/mdterm
           (cd artifacts/mdterm-win-x64 && zip -r ../../dist/mdterm-win-x64.zip .)
           for rid in linux-x64 osx-x64 osx-arm64; do
             tar czf "dist/mdterm-${rid}.tar.gz" -C "artifacts/mdterm-${rid}" .
