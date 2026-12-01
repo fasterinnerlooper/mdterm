@@ -58,6 +58,52 @@ public class RendererTests
     }
 
     [Fact]
+    public async Task CodeBlock_ContentIsNotParsedAsMarkup()
+    {
+        var output = await RenderHelper.RenderAsync("```js\nx = a[0]; // [bold]y[/] [unbalanced\n```");
+
+        Assert.Contains("x = a[0]; // [bold]y[/] [unbalanced", output);
+        Assert.Contains("js", output);
+    }
+
+    [Fact]
+    public async Task FrontMatter_IsStripped()
+    {
+        var output = await RenderHelper.RenderAsync("---\ntitle: Secret\n---\n\nbody");
+
+        Assert.DoesNotContain("title", output);
+        Assert.Contains("body", output);
+    }
+
+    [Fact]
+    public async Task TaskList_ShowsCheckboxes()
+    {
+        var output = await RenderHelper.RenderAsync("- [ ] open\n- [x] done");
+
+        Assert.Contains("☐ open", output);
+        Assert.Contains("☑ done", output);
+    }
+
+    [Fact]
+    public async Task Alert_RendersTitleAndBody()
+    {
+        var output = await RenderHelper.RenderAsync("> [!WARNING]\n> careful");
+
+        Assert.Contains("│ Warning", output);
+        Assert.Contains("│ careful", output);
+    }
+
+    [Fact]
+    public async Task Table_InlineFormattingRendered()
+    {
+        var output = await RenderHelper.RenderAsync("| h |\n|---|\n| **b** `c` |");
+
+        Assert.Contains("b", output);
+        Assert.DoesNotContain("**", output);
+        Assert.DoesNotContain("`", output);
+    }
+
+    [Fact]
     public async Task Blockquote_And_Hr_Render()
     {
         var output = await RenderHelper.RenderAsync("> q\n\n---");

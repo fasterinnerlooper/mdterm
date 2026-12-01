@@ -11,5 +11,8 @@ public sealed class HorizontalRuleRenderer : INodeRenderer
         => node is IElement el && el.TagName == "HR";
 
     public void Render(INode node)
-        => AnsiConsole.Write(new Rule().RuleStyle("grey"));
+    {
+        AnsiConsole.Write(new Rule().RuleStyle("grey"));
+        AnsiConsole.WriteLine();
+    }
 }

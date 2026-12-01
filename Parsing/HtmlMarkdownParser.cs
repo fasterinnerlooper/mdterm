@@ -10,6 +10,8 @@ public sealed class HtmlMarkdownParser : IMarkdownParser
     private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder()
         .UseAdvancedExtensions()
         .UseEmojiAndSmiley()
+        // Not part of UseAdvancedExtensions; without it front matter renders as an <hr> plus a setext <h2>.
+        .UseYamlFrontMatter()
         .Build();
 
     public async Task<ParsedDocument> ParseAsync(string markdown)

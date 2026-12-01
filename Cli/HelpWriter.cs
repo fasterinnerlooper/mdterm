@@ -15,6 +15,10 @@ public static class HelpWriter
         AnsiConsole.MarkupLine("  --version, -v       Show version information");
         AnsiConsole.MarkupLine("  --list-styles       List available rendering styles");
         AnsiConsole.MarkupLine("  --mode <style>      Set rendering style (ascii)");
+        AnsiConsole.MarkupLine("  --no-pager          Write directly to stdout instead of a pager");
+        AnsiConsole.WriteLine();
+        AnsiConsole.MarkupLine("[bold]Environment:[/]");
+        AnsiConsole.MarkupLine("  MDTERM_PAGER, PAGER Pager command (default: less -R, or more on Windows)");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Examples:[/]");
         AnsiConsole.MarkupLine("  mdterm document.md");
