@@ -23,7 +23,7 @@ parts:
     source: https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-x64.tar.gz
     source-type: tar
     organize:
-      mdterm-linux-x64/mdterm: bin/mdterm
+      MdTerm: bin/mdterm
     override-build: |
       craftctl default
       chmod +x $CRAFT_PART_INSTALL/bin/mdterm
