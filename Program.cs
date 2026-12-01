@@ -5,44 +5,61 @@ using MdTerm.Rendering;
 using MdTerm.Rendering.Ascii;
 using Spectre.Console;
 using System.Diagnostics;
+using System.Text;
 
 namespace MdTerm;
 
 internal class Program
 {
-    static async Task Main(string[] args)
+    private const int ExitOk = 0;
+    private const int ExitError = 1;
+    private const int ExitUsage = 2;
+
+    static async Task<int> Main(string[] args)
     {
+        // Without this, redirected output on Windows uses the OEM code page and box-drawing
+        // characters come out as CP437 bytes.
+        TrySetUtf8Output();
+
         var parser = new CommandLineParser();
         var options = parser.Parse(args);
+
+        if (options.Errors.Count > 0)
+        {
+            foreach (var error in options.Errors)
+                Console.Error.WriteLine($"mdterm: {error}");
+            Console.Error.WriteLine("Run 'mdterm --help' for usage.");
+            return ExitUsage;
+        }
 
         if (options.ShowHelp)
         {
             HelpWriter.ShowHelp();
-            return;
+            return ExitOk;
         }
 
         if (options.ShowVersion)
         {
             HelpWriter.ShowVersion(typeof(Program));
-            return;
+            return ExitOk;
         }
 
         if (options.ListStyles)
         {
             HelpWriter.ListStyles();
-            return;
+            return ExitOk;
         }
 
         if (options.FilePath == null)
         {
             HelpWriter.ShowHelp();
-            return;
+            return ExitUsage;
         }
 
         if (!File.Exists(options.FilePath))
         {
-            AnsiConsole.MarkupLine($"[red]File not found: {options.FilePath}[/]");
-            return;
+            Console.Error.WriteLine($"mdterm: file not found: {options.FilePath}");
+            return ExitError;
         }
 
         var markdown = await File.ReadAllTextAsync(options.FilePath);
@@ -50,24 +67,46 @@ internal class Program
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         var parsed = await mdParser.ParseAsync(markdown);
 
-        // Render output through pager where available so long content is navigable
+        var inline = new InlineMarkupRenderer();
+        var lists = new ListRenderer(inline);
         var nodeRenderers = new INodeRenderer[]
         {
             new HeadingRenderer(),
+            new BlockquoteRenderer(inline, lists),
             new CodeBlockRenderer(),
-            new ParagraphRenderer(),
-            new TableRenderer(),
-            new ListRenderer(),
+            new ParagraphRenderer(inline),
+            lists,
+            new TableRenderer(inline),
+            new HorizontalRuleRenderer(),
             new TextRenderer()
         };
 
         IDocumentRenderer renderer = new AsciiDocumentRenderer(nodeRenderers);
 
-        WriteWithPager(() =>
+        void Render()
         {
             RenderTableOfContents(parsed.TableOfContents);
             renderer.RenderBody(parsed.Document);
-        });
+        }
+
+        if (options.NoPager || Console.IsOutputRedirected)
+            Render();
+        else
+            WriteWithPager(Render);
+
+        return ExitOk;
+    }
+
+    private static void TrySetUtf8Output()
+    {
+        try
+        {
+            Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+        }
+        catch (IOException)
+        {
+            // No console attached; keep the default encoding.
+        }
     }
 
     private static void WriteWithPager(Action renderAction)
@@ -89,17 +128,18 @@ internal class Program
         if (string.IsNullOrEmpty(content))
             return;
 
-        // Choose pager depending on OS. Try to start it; fall back to writing to stdout.
-        string pager = null;
-        string pagerArgs = null;
-        if (OperatingSystem.IsWindows())
+        // Content that fits on one screen doesn't need a pager.
+        if (FitsOnScreen(content))
         {
-            pager = "more";
+            Console.Write(content);
+            return;
         }
-        else
+
+        var (pager, pagerArgs) = ResolvePager();
+        if (pager == null)
         {
-            pager = "less";
-            pagerArgs = "-R"; // allow raw ANSI sequences
+            Console.Write(content);
+            return;
         }
 
         try
@@ -107,36 +147,96 @@ internal class Program
             var psi = new ProcessStartInfo
             {
                 FileName = pager,
-                Arguments = pagerArgs ?? string.Empty,
+                Arguments = pagerArgs,
                 RedirectStandardInput = true,
+                StandardInputEncoding = Console.OutputEncoding,
                 UseShellExecute = false,
                 CreateNoWindow = true
             };
 
+            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
+            if (Path.GetFileNameWithoutExtension(pager).Equals("less", StringComparison.OrdinalIgnoreCase)
+                && Environment.GetEnvironmentVariable("LESS") == null)
+            {
+                psi.Environment["LESS"] = "-R";
+            }
+
             using var proc = Process.Start(psi);
             if (proc != null)
             {
-                using var writer = proc.StandardInput;
-                writer.Write(content);
-                writer.Close();
+                using (var writer = proc.StandardInput)
+                {
+                    try
+                    {
+                        writer.Write(content);
+                    }
+                    catch (IOException)
+                    {
+                        // User quit the pager before reading everything.
+                    }
+                }
                 proc.WaitForExit();
                 return;
             }
         }
-        catch
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            // ignore and fall through to write to console
+            // Pager not found or failed to start; fall through to plain output.
         }
 
         Console.Write(content);
     }
 
+    private static bool FitsOnScreen(string content)
+    {
+        int height;
+        try
+        {
+            height = Console.WindowHeight;
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+
+        if (height <= 0)
+            return false;
+
+        var lines = content.Count(c => c == '\n');
+        return lines < height;
+    }
+
+    /// <summary>
+    /// MDTERM_PAGER, then PAGER, then the platform default. An empty value (or "cat") disables paging.
+    /// </summary>
+    private static (string? Pager, string Args) ResolvePager()
+    {
+        var configured = Environment.GetEnvironmentVariable("MDTERM_PAGER")
+                         ?? Environment.GetEnvironmentVariable("PAGER");
+
+        if (configured == null)
+            return OperatingSystem.IsWindows() ? ("more", "") : ("less", "");
+
+        configured = configured.Trim();
+        if (configured.Length == 0 || configured == "cat")
+            return (null, "");
+
+        var split = configured.IndexOf(' ');
+        return split < 0
+            ? (configured, "")
+            : (configured[..split], configured[(split + 1)..].TrimStart());
+    }
+
     private static void RenderTableOfContents(IReadOnlyList<TocEntry> toc)
     {
+        // A single heading (or none) isn't worth a table of contents.
+        if (toc.Count < 2)
+            return;
+
         AnsiConsole.MarkupLine("[underline]Table of Contents[/]");
         foreach (var entry in toc)
         {
-            AnsiConsole.MarkupLine($"[bold]{entry.Anchor}[/] {entry.Text}");
+            AnsiConsole.MarkupLine($"[bold]{entry.Anchor}[/] {entry.Text.EscapeMarkup()}");
         }
         AnsiConsole.WriteLine();
     }

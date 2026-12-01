@@ -9,8 +9,10 @@ public sealed class CommandLineParser
         bool showHelp = false;
         bool showVersion = false;
         bool listStyles = false;
+        bool noPager = false;
         RenderMode mode = RenderMode.Ascii;
         string? filePath = null;
+        var errors = new List<string>();
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -22,15 +24,22 @@ public sealed class CommandLineParser
                 showVersion = true;
             else if (arg == "--list-styles")
                 listStyles = true;
-            else if (arg == "--mode" && i + 1 < args.Length)
-                mode = ParseMode(args[++i]);
-            else if (arg.StartsWith("--mode="))
+            else if (arg == "--no-pager")
+                noPager = true;
+            else if (arg == "--mode")
             {
-                var parts = arg.Split('=', 2);
-                if (parts.Length == 2)
-                    mode = ParseMode(parts[1]);
+                if (i + 1 < args.Length)
+                    mode = ParseMode(args[++i], errors);
+                else
+                    errors.Add("Option '--mode' requires a value.");
             }
-            else if (!arg.StartsWith("-"))
+            else if (arg.StartsWith("--mode=", StringComparison.Ordinal))
+                mode = ParseMode(arg.Substring("--mode=".Length), errors);
+            else if (arg.StartsWith('-'))
+                errors.Add($"Unknown option: {arg}");
+            else if (filePath != null)
+                errors.Add($"Only one file can be rendered at a time (got '{filePath}' and '{arg}').");
+            else
                 filePath = arg;
         }
 
@@ -39,17 +48,19 @@ public sealed class CommandLineParser
             ShowHelp = showHelp,
             ShowVersion = showVersion,
             ListStyles = listStyles,
+            NoPager = noPager,
             Mode = mode,
-            FilePath = filePath
+            FilePath = filePath,
+            Errors = errors
         };
     }
 
-    private static RenderMode ParseMode(string value)
+    private static RenderMode ParseMode(string value, List<string> errors)
     {
-        if (Enum.TryParse<RenderMode>(value, ignoreCase: true, out var mode))
+        if (Enum.TryParse<RenderMode>(value, ignoreCase: true, out var mode) && Enum.IsDefined(mode))
             return mode;
 
-        Console.Error.WriteLine($"Unknown mode: {value}");
+        errors.Add($"Unknown mode: {value}");
         return RenderMode.Ascii;
     }
 }

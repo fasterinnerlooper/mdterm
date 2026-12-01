@@ -1,4 +1,3 @@
-using System.Text;
 using AngleSharp.Dom;
 using Spectre.Console;
 
@@ -6,17 +5,15 @@ namespace MdTerm.Rendering.Ascii;
 
 public sealed class ParagraphRenderer : INodeRenderer
 {
+    private const string Indent = "  ";
+
     public int Priority => 90;
 
-    private readonly IReadOnlyList<IInlineRenderer> _inlineRenderers;
+    private readonly InlineMarkupRenderer _inline;
 
-    public ParagraphRenderer()
+    public ParagraphRenderer(InlineMarkupRenderer inline)
     {
-        _inlineRenderers = new IInlineRenderer[]
-        {
-            new StrongRenderer(),
-            new EmphasisRenderer()
-        };
+        _inline = inline;
     }
 
     public bool CanRender(INode node)
@@ -24,39 +21,9 @@ public sealed class ParagraphRenderer : INodeRenderer
 
     public void Render(INode node)
     {
-        var el = (IElement)node;
-        var sb = new StringBuilder("  ");
-
-        foreach (var child in el.ChildNodes)
-        {
-            sb.Append(RenderInlineNode(child));
-        }
-
-        AnsiConsole.MarkupLine(sb.ToString());
+        // Soft line breaks arrive as '\n' in text nodes; keep continuation lines indented.
+        var markup = _inline.RenderChildren(node).Trim('\n').Replace("\n", "\n" + Indent);
+        AnsiConsole.MarkupLine(Indent + markup);
         AnsiConsole.WriteLine();
-    }
-
-    private string RenderInlineNode(INode node)
-    {
-        if (node is IText textNode)
-            return textNode.Text.EscapeMarkup();
-
-        if (node is IElement childEl && childEl.TagName == "A")
-        {
-            var linkText = childEl.TextContent.EscapeMarkup();
-            var href = childEl.GetAttribute("href") ?? "";
-            return $"[link={href.EscapeMarkup()}][underline blue]{linkText}[/][/]";
-        }
-
-        if (node is IElement inlineEl)
-        {
-            var renderer = _inlineRenderers.FirstOrDefault(r => r.CanRender(node));
-            if (renderer != null)
-                return renderer.Render(node, RenderInlineNode);
-
-            return string.Concat(inlineEl.ChildNodes.Select(RenderInlineNode));
-        }
-
-        return "";
     }
 }

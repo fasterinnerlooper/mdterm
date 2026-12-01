@@ -60,6 +60,8 @@ mdterm --help
 
 Pass the path to a Markdown file and mdterm will render it directly in your terminal. Use `--help` to see the available CLI options in your installed build.
 
+Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected.
+
 ## Contributing
 
 If you want to build, test, or contribute to mdterm, see [CONTRIBUTING.md](CONTRIBUTING.md).
