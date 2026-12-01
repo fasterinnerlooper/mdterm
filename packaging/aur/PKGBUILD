@@ -11,5 +11,5 @@ source=("https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_
 sha256sums=('SHA256_LINUX_PLACEHOLDER')
 
 package() {
-    install -Dm755 "$srcdir/MdTerm" "$pkgdir/usr/bin/mdterm"
+    install -Dm755 "$srcdir/mdterm" "$pkgdir/usr/bin/mdterm"
 }
