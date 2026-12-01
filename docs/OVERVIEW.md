@@ -140,7 +140,7 @@ main ──► build.yml: build + test on 4 RIDs
 | `build.yml` | push / PR to `main` | `dotnet build MdTerm.csproj -c Release -r <rid>` and `dotnet test` on `win-x64` (windows-latest), `linux-x64` (ubuntu-latest), `osx-x64` (macos-15), `osx-arm64` (macos-latest). CI only. |
 | `pr-title.yml` | `pull_request_target` | Lints the PR title against Conventional Commits; the squash commit title is what release-please parses. Never checks out PR code. |
 | `release.yml` | push to `main`; `workflow_dispatch` with `tag` | release-please, then the build/publish chain below. Dispatch rebuilds and republishes an **existing** tag. |
-| `scoop.yml` | `release: published` | Second Scoop publisher, added directly to `main`; see §4. |
+| `scoop.yml` | `release: published` | Second Scoop publisher, added directly to `main`; broken and removed in #71 (see §4). |
 
 Versioning comes from `release-please-config.json`:
 - `feat` → minor.
@@ -168,7 +168,7 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Channel | Mechanism | Secret | Notes |
 |---|---|---|---|
 | Winget | `vedantmgoyal9/winget-releaser`, id `fasterinnerlooper.mdterm`, `.zip` installer, explicit `release-tag` | `WINGET_TOKEN` | Only updates an existing package; first version must be submitted to `microsoft/winget-pkgs` by hand |
-| Scoop | Clone `fasterinnerlooper/scoop-bucket`, copy `bucket/mdterm.json`, push | `SCOOP_BUCKET_TOKEN` | Token reported failing auth in #64 |
+| Scoop | Clone `fasterinnerlooper/scoop-bucket`, copy `bucket/mdterm.json`, push | `SCOOP_BUCKET_TOKEN` (#71 → `SCOOP_DEPLOY_KEY`) | Token fails auth; #71 switches to the bucket deploy key |
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
 | Snap Store | `snapcore/action-build` + `action-publish`, `stable` | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
 | AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 tarball |
@@ -213,7 +213,8 @@ Verified 2026-12-01.
    - It triggers on `release: published`, but release-please creates releases with `GITHUB_TOKEN`, and events from `GITHUB_TOKEN` don't start other workflows.
    - If it did run, it would download `mdterm-windows-x64.zip`, which doesn't exist. The asset is `mdterm-win-x64.zip`.
    - It also uses an unpinned `actions/checkout@v5`, unlike every other workflow.
-   - Pick one Scoop publisher: keep the `release.yml` job and fix `SCOOP_BUCKET_TOKEN`, or move the deploy-key approach into `release.yml` and delete `scoop.yml`.
+   - The `release.yml` Scoop job's `SCOOP_BUCKET_TOKEN` fails authentication, and the Scoop template's `architecture.64bit.url` uses `v$version`. Scoop doesn't expand `$version` outside `autoupdate`, so installs would fail.
+   - **Fixed by [#71](https://github.com/fasterinnerlooper/mdterm/pull/71):** it moves the Scoop job to `SCOOP_DEPLOY_KEY`, deletes `scoop.yml`, and fixes the template URL.
 2. **Package managers are behind.** `v1.3.4`–`v1.3.6` were cut by the old auto-tag flow, whose publish job failed, so no channel received them. The first release-please release (`1.3.7`, Release PR #66) is the first end-to-end run of the new pipeline.
 3. **Winget package doesn't exist yet.** The first submission to `microsoft/winget-pkgs` is manual.
 4. **The Release PR changelog lists #64 twice.** #64 was merge-committed rather than squashed, so release-please counted both the branch commit and the merge. Edit the Release PR body if you want it clean; it won't recur under squash-only.
