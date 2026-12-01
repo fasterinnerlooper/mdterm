@@ -22,7 +22,7 @@ jobs:
           echo "URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET" >> "$GITHUB_ENV"
           echo "HASH=$(sha256sum "$ASSET" | cut -d' ' -f1)" >> "$GITHUB_ENV"
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           repository: fasterinnerlooper/scoop-bucket
           ssh-key: ${{ secrets.SCOOP_DEPLOY_KEY }}
