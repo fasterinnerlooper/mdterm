@@ -16,7 +16,7 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           VERSION="${TAG#v}"
-          ASSET="mdterm-${VERSION}-windows-x64.zip"
+          ASSET="mdterm-windows-x64.zip"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ASSET"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET" >> "$GITHUB_ENV"
@@ -24,7 +24,7 @@ jobs:
 
       - uses: actions/checkout@v5
         with:
-          repository: you/scoop-bucket
+          repository: fasterinnerlooper/scoop-bucket
           ssh-key: ${{ secrets.SCOOP_DEPLOY_KEY }}
           path: bucket-repo
 
