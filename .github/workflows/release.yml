@@ -203,19 +203,26 @@ jobs:
     permissions: {}
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
-      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      # Write deploy key on fasterinnerlooper/scoop-bucket (scoped to that repo).
+      SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_DEPLOY_KEY }}
     steps:
       - name: Download rendered packaging
-        if: env.SCOOP_BUCKET_TOKEN != ''
+        if: env.SCOOP_DEPLOY_KEY != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packaging
           path: ./rendered
+      - name: Check out Scoop bucket
+        if: env.SCOOP_DEPLOY_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fasterinnerlooper/scoop-bucket
+          ssh-key: ${{ secrets.SCOOP_DEPLOY_KEY }}
+          path: scoop-bucket
       - name: Publish to Scoop bucket
-        if: env.SCOOP_BUCKET_TOKEN != ''
+        if: env.SCOOP_DEPLOY_KEY != ''
         run: |
           set -euo pipefail
-          git clone "https://x-access-token:${SCOOP_BUCKET_TOKEN}@github.com/fasterinnerlooper/scoop-bucket.git" scoop-bucket
           mkdir -p scoop-bucket/bucket
           cp rendered/scoop/mdterm.json scoop-bucket/bucket/
           cd scoop-bucket
