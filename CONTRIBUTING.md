@@ -11,7 +11,7 @@ Thanks for your interest in contributing.
 ```bash
 dotnet restore
 dotnet build MdTerm.csproj -c Release
-dotnet test -c Release --no-build
+dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 dotnet run --project MdTerm.csproj -- sample.md
 ```
 
@@ -21,7 +21,7 @@ The main CI workflow uses these commands:
 
 ```bash
 dotnet build MdTerm.csproj -c Release -r <runtime>
-dotnet test -c Release --no-build
+dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 ```
 
 It validates the project on:

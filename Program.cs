@@ -2,7 +2,6 @@ using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
 using MdTerm.Rendering;
-using MdTerm.Rendering.Ascii;
 using Spectre.Console;
 using System.Diagnostics;
 
@@ -10,7 +9,7 @@ namespace MdTerm;
 
 internal class Program
 {
-    static async Task Main(string[] args)
+    static async Task<int> Main(string[] args)
     {
         var parser = new CommandLineParser();
         var options = parser.Parse(args);
@@ -18,31 +17,35 @@ internal class Program
         if (options.ShowHelp)
         {
             HelpWriter.ShowHelp();
-            return;
+            return 0;
         }
 
         if (options.ShowVersion)
         {
             HelpWriter.ShowVersion(typeof(Program));
-            return;
+            return 0;
         }
 
         if (options.ListStyles)
         {
             HelpWriter.ListStyles();
-            return;
+            return 0;
         }
 
         if (options.FilePath == null)
         {
             HelpWriter.ShowHelp();
-            return;
+            return 0;
         }
 
         if (!File.Exists(options.FilePath))
         {
-            AnsiConsole.MarkupLine($"[red]File not found: {options.FilePath}[/]");
-            return;
+            var stderr = AnsiConsole.Create(new AnsiConsoleSettings
+            {
+                Out = new AnsiConsoleOutput(Console.Error)
+            });
+            stderr.MarkupLine($"[red]File not found: {options.FilePath.EscapeMarkup()}[/]");
+            return 1;
         }
 
         var markdown = await File.ReadAllTextAsync(options.FilePath);
@@ -50,24 +53,16 @@ internal class Program
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         var parsed = await mdParser.ParseAsync(markdown);
 
+        var renderer = RendererFactory.Create(options.Mode);
+
         // Render output through pager where available so long content is navigable
-        var nodeRenderers = new INodeRenderer[]
-        {
-            new HeadingRenderer(),
-            new CodeBlockRenderer(),
-            new ParagraphRenderer(),
-            new TableRenderer(),
-            new ListRenderer(),
-            new TextRenderer()
-        };
-
-        IDocumentRenderer renderer = new AsciiDocumentRenderer(nodeRenderers);
-
         WriteWithPager(() =>
         {
             RenderTableOfContents(parsed.TableOfContents);
             renderer.RenderBody(parsed.Document);
         });
+
+        return 0;
     }
 
     private static void WriteWithPager(Action renderAction)
@@ -89,9 +84,16 @@ internal class Program
         if (string.IsNullOrEmpty(content))
             return;
 
+        // Piped or redirected: no pager, write straight to stdout.
+        if (Console.IsOutputRedirected)
+        {
+            Console.Write(content);
+            return;
+        }
+
         // Choose pager depending on OS. Try to start it; fall back to writing to stdout.
-        string pager = null;
-        string pagerArgs = null;
+        string pager;
+        string? pagerArgs = null;
         if (OperatingSystem.IsWindows())
         {
             pager = "more";
@@ -136,7 +138,7 @@ internal class Program
         AnsiConsole.MarkupLine("[underline]Table of Contents[/]");
         foreach (var entry in toc)
         {
-            AnsiConsole.MarkupLine($"[bold]{entry.Anchor}[/] {entry.Text}");
+            AnsiConsole.MarkupLine($"[bold]{entry.Anchor.EscapeMarkup()}[/] {entry.Text.EscapeMarkup()}");
         }
         AnsiConsole.WriteLine();
     }
