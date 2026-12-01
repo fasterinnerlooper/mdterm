@@ -6,8 +6,6 @@ namespace MdTerm.Rendering.Ascii;
 
 public sealed class ListRenderer : INodeRenderer
 {
-    private static readonly string[] Bullets = { "•", "◦", "▪" };
-
     public int Priority => 80;
 
     private readonly InlineMarkupRenderer _inline;
@@ -37,7 +35,7 @@ public sealed class ListRenderer : INodeRenderer
         var lines = new List<string>();
         var ordered = list.TagName == "OL";
         var number = ordered && int.TryParse(list.GetAttribute("start"), out var start) ? start : 1;
-        var indent = new string(' ', 2 + depth * 3);
+        var indent = new string(' ', 2 + depth * 2);
 
         foreach (var li in list.Children.Where(c => c.TagName == "LI"))
         {
@@ -57,7 +55,7 @@ public sealed class ListRenderer : INodeRenderer
             }
             else
             {
-                marker = $"[cyan]{Bullets[depth % Bullets.Length]}[/] ";
+                marker = "[cyan]*[/] ";
                 markerWidth = 2;
             }
 

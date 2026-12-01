@@ -9,5 +9,5 @@ public sealed class InlineCodeRenderer : IInlineRenderer
         => node is IElement el && el.TagName == "CODE";
 
     public string Render(INode node, Func<INode, string> renderChild)
-        => $"[yellow on grey15]{node.TextContent.EscapeMarkup()}[/]";
+        => $"[grey on grey15] {node.TextContent.EscapeMarkup()} [/]";
 }

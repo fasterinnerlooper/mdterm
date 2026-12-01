@@ -1,5 +1,7 @@
 version: 2
 updates:
+  # Runtime dependencies ship in the binary, so "deps:" commits are
+  # release-worthy and appear in the changelog.
   - package-ecosystem: "nuget"
     directory: "/"
     schedule:
@@ -8,10 +10,21 @@ updates:
     open-pull-requests-limit: 5
     allow:
       - dependency-type: "direct"
+    commit-message:
+      prefix: "deps"
+    groups:
+      nuget:
+        patterns: ["*"]
 
+  # CI-only changes: "ci:" is hidden from the changelog and never triggers a release.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
       day: "tuesday"
     open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      github-actions:
+        patterns: ["*"]

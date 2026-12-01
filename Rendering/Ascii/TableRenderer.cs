@@ -24,8 +24,15 @@ public sealed class TableRenderer : INodeRenderer
         var el = (IHtmlTableElement)node;
 
         // IHtmlTableElement.Rows covers thead/tbody/tfoot and bare <tr> children, but not nested tables.
+        // Header: <thead>'s first row; otherwise a leading th-only row, if present.
         var headerRow = el.Head?.Rows.FirstOrDefault();
-        var bodyRows = el.Rows.Where(r => r.ParentElement != el.Head).ToList();
+        if (headerRow == null && el.Rows.FirstOrDefault() is { } first
+            && first.Cells.Length > 0 && first.Cells.All(c => c.TagName == "TH"))
+        {
+            headerRow = first;
+        }
+
+        var bodyRows = el.Rows.Where(r => r.ParentElement != el.Head && r != headerRow).ToList();
 
         var headerCells = headerRow?.Cells.ToList() ?? new List<IHtmlTableCellElement>();
         var columnCount = Math.Max(headerCells.Count, bodyRows.Select(r => r.Cells.Length).DefaultIfEmpty(0).Max());

@@ -1,10 +1,14 @@
 name: Build
 
+# CI only. Releases are cut by release-please (see release.yml).
+
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+
+permissions: {}
 
 jobs:
   build:
@@ -30,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v4.1.0
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
 
@@ -38,66 +42,4 @@ jobs:
         run: dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
 
       - name: Test
-        run: dotnet test -c Release --no-build
-
-  tag:
-    needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-      contents: write
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          token: ${{ github.token }}
-
-      - name: Determine next version
-        id: version
-        run: |
-          LATEST_TAG=$(git tag --list 'v*' --sort=-v:refname | head -n 1)
-          if [ -z "$LATEST_TAG" ]; then
-            NEXT="v0.1.0"
-          else
-            COMMITS=$(git log "${LATEST_TAG}..HEAD" --pretty=format:"%s%n%b")
-
-            BUMP="patch"
-            if echo "$COMMITS" | grep -qiE 'BREAKING CHANGE:|^[a-z]+(\(.+\))?!:'; then
-              BUMP="major"
-            elif echo "$COMMITS" | grep -qE '^feat(\(.+\))?:'; then
-              BUMP="minor"
-            fi
-
-            VERSION=${LATEST_TAG#v}
-            MAJOR=$(echo "$VERSION" | cut -d. -f1)
-            MINOR=$(echo "$VERSION" | cut -d. -f2)
-            PATCH=$(echo "$VERSION" | cut -d. -f3)
-
-            case "$BUMP" in
-              major) NEXT="v$((MAJOR + 1)).0.0" ;;
-              minor) NEXT="v${MAJOR}.$((MINOR + 1)).0" ;;
-              patch) NEXT="v${MAJOR}.${MINOR}.$((PATCH + 1))" ;;
-            esac
-          fi
-          echo "next=$NEXT" >> "$GITHUB_OUTPUT"
-          echo "bump=$BUMP" >> "$GITHUB_OUTPUT"
-
-      - name: Create and push tag
-        run: |
-          echo "Creating ${{ steps.version.outputs.next }} (${{ steps.version.outputs.bump }} bump)"
-          git tag "${{ steps.version.outputs.next }}"
-          git push origin "${{ steps.version.outputs.next }}"
-
-      - name: Trigger release workflow
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG_NAME: ${{ steps.version.outputs.next }}
-        run: |
-          curl --fail --silent --show-error \
-            -X POST \
-            -H "Accept: application/vnd.github+json" \
-            -H "Authorization: Bearer ${GH_TOKEN}" \
-            https://api.github.com/repos/${{ github.repository }}/actions/workflows/release.yml/dispatches \
-            -d "{\"ref\":\"$TAG_NAME\"}"
+        run: dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release

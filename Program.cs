@@ -2,7 +2,6 @@ using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
 using MdTerm.Rendering;
-using MdTerm.Rendering.Ascii;
 using Spectre.Console;
 using System.Diagnostics;
 using System.Text;
@@ -67,21 +66,7 @@ internal class Program
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         var parsed = await mdParser.ParseAsync(markdown);
 
-        var inline = new InlineMarkupRenderer();
-        var lists = new ListRenderer(inline);
-        var nodeRenderers = new INodeRenderer[]
-        {
-            new HeadingRenderer(),
-            new BlockquoteRenderer(inline, lists),
-            new CodeBlockRenderer(),
-            new ParagraphRenderer(inline),
-            lists,
-            new TableRenderer(inline),
-            new HorizontalRuleRenderer(),
-            new TextRenderer()
-        };
-
-        IDocumentRenderer renderer = new AsciiDocumentRenderer(nodeRenderers);
+        var renderer = RendererFactory.Create(options.Mode);
 
         void Render()
         {
@@ -236,7 +221,7 @@ internal class Program
         AnsiConsole.MarkupLine("[underline]Table of Contents[/]");
         foreach (var entry in toc)
         {
-            AnsiConsole.MarkupLine($"[bold]{entry.Anchor}[/] {entry.Text.EscapeMarkup()}");
+            AnsiConsole.MarkupLine($"[bold]{entry.Anchor.EscapeMarkup()}[/] {entry.Text.EscapeMarkup()}");
         }
         AnsiConsole.WriteLine();
     }

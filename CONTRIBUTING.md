@@ -11,7 +11,7 @@ Thanks for your interest in contributing.
 ```bash
 dotnet restore
 dotnet build MdTerm.csproj -c Release
-dotnet test -c Release --no-build
+dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 dotnet run --project MdTerm.csproj -- sample.md
 ```
 
@@ -21,7 +21,7 @@ The main CI workflow uses these commands:
 
 ```bash
 dotnet build MdTerm.csproj -c Release -r <runtime>
-dotnet test -c Release --no-build
+dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 ```
 
 It validates the project on:
@@ -39,13 +39,38 @@ It validates the project on:
 - `Fonts/` embedded FIGlet fonts used for heading rendering
 - `packaging/` package manifests for release distribution
 
+## Branching and commits
+
+- `main` is the only long-lived branch. Work happens on short-lived branches merged by pull request.
+- PRs are squash-merged. The PR title becomes the commit on `main`, so it must follow [Conventional Commits](https://www.conventionalcommits.org/) (enforced by the `PR Title` workflow).
+- Types that produce a release: `feat` (minor), `fix`, `perf`, `deps`, `revert` (patch). A `!` after the type or a `BREAKING CHANGE:` footer produces a major bump.
+- Types that never produce a release on their own: `docs`, `refactor`, `test`, `build`, `ci`, `style`, `chore`.
+
+## Releases
+
+Releases are cut deliberately, not on every merge.
+
+1. Every push to `main` runs [release-please](https://github.com/googleapis/release-please), which keeps an open **Release PR** (`chore(main): release X.Y.Z`). It bumps `<Version>` in `MdTerm.csproj`, updates `CHANGELOG.md`, and `.release-please-manifest.json`.
+2. When you want to ship, merge the Release PR. release-please then tags `vX.Y.Z` and creates the GitHub release.
+3. The same workflow run builds all four runtimes, uploads the archives to the release, renders the packaging manifests, and publishes to each package manager.
+
+To force a specific version, add a commit with a `Release-As: X.Y.Z` footer.
+
+To republish an existing release (e.g. after fixing a package-manager secret), run the `Release` workflow manually with the tag as input.
+
+### Patching an older version
+
+Only needed if `main` contains unreleasable work and a fix must ship first. Create `release/X.Y` from the `vX.Y.Z` tag, cherry-pick the fix, and run release-please against that branch (`target-branch: release/X.Y`).
+
 ## Release packaging
 
-Release automation renders packaging templates and publishes packages for:
+`packaging/` holds templates with `VERSION_PLACEHOLDER` / `SHA256_*_PLACEHOLDER` tokens. `packaging/update-packaging.sh` renders them into a separate output directory during the release; the templates are never committed with real values.
 
-- Winget
+Publishing targets:
+
+- Winget (the first version must be submitted to `microsoft/winget-pkgs` manually; the workflow only updates it)
 - Scoop
 - Chocolatey
 - AUR
 
-Snap packaging is present in the repository and only publishes when the required credentials are configured in CI.
+Snap packaging only publishes when `SNAPCRAFT_STORE_CREDENTIALS` is configured. Each channel is its own job and is skipped when its secret is absent.
