@@ -1,0 +1,41 @@
+name: Publish to Scoop
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  scoop:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch asset and hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="${TAG#v}"
+          ASSET="mdterm-${VERSION}-windows-x64.zip"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p "$ASSET"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/$ASSET" >> "$GITHUB_ENV"
+          echo "HASH=$(sha256sum "$ASSET" | cut -d' ' -f1)" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@v5
+        with:
+          repository: you/scoop-bucket
+          ssh-key: ${{ secrets.SCOOP_DEPLOY_KEY }}
+          path: bucket-repo
+
+      - name: Update and push
+        working-directory: bucket-repo
+        run: |
+          f=bucket/mdterm.json
+          jq --arg v "$VERSION" --arg u "$URL" --arg h "$HASH" \
+            '.version=$v | .architecture."64bit".url=$u | .architecture."64bit".hash=$h' \
+            "$f" > tmp.json && mv tmp.json "$f"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "mdterm: Update to version $VERSION" || exit 0
+          git push
