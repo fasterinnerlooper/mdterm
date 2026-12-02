@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <DebugType>none</DebugType>
-    <Version>1.3.6</Version> <!-- x-release-please-version -->
+    <Version>1.3.7</Version> <!-- x-release-please-version -->
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
   </PropertyGroup>
