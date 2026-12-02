@@ -11,8 +11,11 @@
     <description>MdTerm renders Markdown files as formatted, styled output directly in your terminal. Supports headings, code blocks, tables, lists, and multiple ASCII art styles.</description>
     <summary>Render Markdown files beautifully in the terminal</summary>
     <tags>markdown terminal cli renderer tui</tags>
-    <packageSourceUrl>https://github.com/fasterinnerlooper/mdterm</packageSourceUrl>
+    <projectSourceUrl>https://github.com/fasterinnerlooper/mdterm</projectSourceUrl>
+    <packageSourceUrl>https://github.com/fasterinnerlooper/mdterm/tree/main/packaging/chocolatey</packageSourceUrl>
+    <docsUrl>https://github.com/fasterinnerlooper/mdterm#readme</docsUrl>
     <bugTrackerUrl>https://github.com/fasterinnerlooper/mdterm/issues</bugTrackerUrl>
+    <releaseNotes>https://github.com/fasterinnerlooper/mdterm/releases/tag/vVERSION_PLACEHOLDER</releaseNotes>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />
