@@ -39,9 +39,9 @@ public sealed class InlineMarkupRenderer
             {
                 var linkText = RenderChildren(el);
                 var href = el.GetAttribute("href");
-                return string.IsNullOrEmpty(href)
-                    ? linkText
-                    : $"[link={href.EscapeMarkup()}][underline blue]{linkText}[/][/]";
+                return IsHyperlinkable(href)
+                    ? $"[link={href!.EscapeMarkup()}][underline blue]{linkText}[/][/]"
+                    : linkText;
             }
             case "BR":
                 return "\n";
@@ -59,4 +59,12 @@ public sealed class InlineMarkupRenderer
             ? renderer.Render(el, Render)
             : RenderChildren(el);
     }
+
+    /// <summary>
+    /// Only web and mail links become terminal (OSC 8) hyperlinks. Others (file:, javascript:, custom
+    /// URL handlers, relative paths) would hand a click from an untrusted document to the OS.
+    /// </summary>
+    private static bool IsHyperlinkable(string? href)
+        => Uri.TryCreate(href, UriKind.Absolute, out var uri)
+           && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeMailto);
 }

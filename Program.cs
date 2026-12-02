@@ -64,7 +64,16 @@ internal class Program
         var markdown = await File.ReadAllTextAsync(options.FilePath);
 
         IMarkdownParser mdParser = new HtmlMarkdownParser();
-        var parsed = await mdParser.ParseAsync(markdown);
+        ParsedDocument parsed;
+        try
+        {
+            parsed = await mdParser.ParseAsync(markdown);
+        }
+        catch (MarkdownParseException ex)
+        {
+            Console.Error.WriteLine($"mdterm: cannot render {options.FilePath}: {ex.Message}");
+            return ExitError;
+        }
 
         var renderer = RendererFactory.Create(options.Mode);
 
@@ -120,7 +129,8 @@ internal class Program
             return;
         }
 
-        var (pager, pagerArgs) = ResolvePager();
+        // Always an absolute path from PATH: never a binary planted in the current directory.
+        var pager = PagerResolver.Resolve();
         if (pager == null)
         {
             Console.Write(content);
@@ -131,8 +141,8 @@ internal class Program
         {
             var psi = new ProcessStartInfo
             {
-                FileName = pager,
-                Arguments = pagerArgs,
+                FileName = pager.FileName,
+                Arguments = pager.Arguments,
                 RedirectStandardInput = true,
                 StandardInputEncoding = Console.OutputEncoding,
                 UseShellExecute = false,
@@ -140,7 +150,7 @@ internal class Program
             };
 
             // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager).Equals("less", StringComparison.OrdinalIgnoreCase)
+            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
                 && Environment.GetEnvironmentVariable("LESS") == null)
             {
                 psi.Environment["LESS"] = "-R";
@@ -189,27 +199,6 @@ internal class Program
 
         var lines = content.Count(c => c == '\n');
         return lines < height;
-    }
-
-    /// <summary>
-    /// MDTERM_PAGER, then PAGER, then the platform default. An empty value (or "cat") disables paging.
-    /// </summary>
-    private static (string? Pager, string Args) ResolvePager()
-    {
-        var configured = Environment.GetEnvironmentVariable("MDTERM_PAGER")
-                         ?? Environment.GetEnvironmentVariable("PAGER");
-
-        if (configured == null)
-            return OperatingSystem.IsWindows() ? ("more", "") : ("less", "");
-
-        configured = configured.Trim();
-        if (configured.Length == 0 || configured == "cat")
-            return (null, "");
-
-        var split = configured.IndexOf(' ');
-        return split < 0
-            ? (configured, "")
-            : (configured[..split], configured[(split + 1)..].TrimStart());
     }
 
     private static void RenderTableOfContents(IReadOnlyList<TocEntry> toc)

@@ -60,7 +60,9 @@ mdterm --help
 
 Pass the path to a Markdown file and mdterm will render it directly in your terminal. Use `--help` to see the available CLI options in your installed build.
 
-Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected.
+Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less` or `more`.
+
+Markdown files are treated as untrusted: control characters (including escape sequences, raw or as `&#27;` entities) are replaced with U+FFFD before rendering, and only `http`, `https` and `mailto` links become terminal hyperlinks.
 
 ## Contributing
 
