@@ -13,6 +13,11 @@
     <Version>1.3.7</Version> <!-- x-release-please-version -->
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
+    <!-- SignPath metadata restrictions check these PE headers on the signed exe:
+         ProductName must be the project name and ProductVersion the bare release
+         version (no "+<commit>" suffix the SDK appends by default). -->
+    <Product>MdTerm</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
