@@ -156,7 +156,7 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 
 1. **`release-please`** (push only; `contents: write`, `pull-requests: write`): runs `googleapis/release-please-action` v5. Outputs `release_created` and `tag_name`.
 2. **`resolve`**: takes the tag from the dispatch input or from release-please, requires the `vX.Y.Z` form, confirms the GitHub Release exists, and outputs `tag` and `version`. It uses `always()` / `!cancelled()` so the chain still runs when release-please is skipped on dispatch.
-3. **`build`** (4-RID matrix, checks out the tag): `dotnet publish -c Release -r <rid> --self-contained -p:PublishSingleFile=true -p:Version=<version>`, then a CycloneDX 5.4.0 SBOM (`sbom-bom.xml`), uploaded as artifact `mdterm-<rid>`.
+3. **`build`** (4-RID matrix, checks out the tag): `dotnet publish -c Release -r <rid> --self-contained -p:PublishSingleFile=true -p:Version=<version>`, then (win-x64 only, when `SIGNPATH_API_TOKEN` is set) uploads `mdterm.exe` as `mdterm-win-x64-unsigned`, submits it to SignPath with the `version` parameter, waits up to 1 h for manual approval, checks the Authenticode signature and swaps the signed exe in. Then a CycloneDX 5.4.0 SBOM (`sbom-bom.xml`), uploaded as artifact `mdterm-<rid>`. SignPath's artifact configuration lives in its UI; `packaging/signpath/artifact-configuration.xml` is the reference copy.
 4. **`upload-assets`** (`contents: write`):
    - Restores the exec bit, because upload-artifact drops file modes.
    - Packs `mdterm-win-x64.zip` and `mdterm-{linux-x64,osx-x64,osx-arm64}.tar.gz`, with files at the archive root.
@@ -195,7 +195,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
