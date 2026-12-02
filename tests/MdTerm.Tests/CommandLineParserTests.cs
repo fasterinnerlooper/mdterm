@@ -39,4 +39,30 @@ public class CommandLineParserTests
         Assert.True(options.NoPager);
         Assert.Empty(options.Errors);
     }
+
+    [Fact]
+    public void Parse_Images_DefaultsToAuto()
+    {
+        Assert.Equal(ImageMode.Auto, new CommandLineParser().Parse(["a.md"]).Images);
+    }
+
+    [Theory]
+    [InlineData(new[] { "--images=off", "a.md" }, ImageMode.Off)]
+    [InlineData(new[] { "--images", "ON", "a.md" }, ImageMode.On)]
+    [InlineData(new[] { "--images=auto", "a.md" }, ImageMode.Auto)]
+    public void Parse_Images_Sets(string[] args, ImageMode expected)
+    {
+        var options = new CommandLineParser().Parse(args);
+
+        Assert.Equal(expected, options.Images);
+        Assert.Equal("a.md", options.FilePath);
+        Assert.Empty(options.Errors);
+    }
+
+    [Fact]
+    public void Parse_Images_InvalidOrMissingValue_ReportsError()
+    {
+        Assert.Contains(new CommandLineParser().Parse(["--images=always", "a.md"]).Errors, e => e.Contains("always"));
+        Assert.Contains(new CommandLineParser().Parse(["--images"]).Errors, e => e.Contains("--images"));
+    }
 }

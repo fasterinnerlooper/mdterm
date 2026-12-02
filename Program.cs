@@ -2,6 +2,7 @@ using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
 using MdTerm.Rendering;
+using MdTerm.Rendering.Images;
 using Spectre.Console;
 using System.Diagnostics;
 using System.Text;
@@ -66,7 +67,7 @@ internal class Program
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         var parsed = await mdParser.ParseAsync(markdown);
 
-        var renderer = RendererFactory.Create(options.Mode);
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options));
 
         void Render()
         {
@@ -80,6 +81,21 @@ internal class Program
             WriteWithPager(Render);
 
         return ExitOk;
+    }
+
+    private static IImageRenderer? CreateImageRenderer(CliOptions options)
+    {
+        // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
+        if (options.Images == ImageMode.Off
+            || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
+            return null;
+
+        var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
+        var images = ChafaImageRenderer.TryCreate(baseDirectory);
+        if (images == null && options.Images == ImageMode.On)
+            Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
+
+        return images;
     }
 
     private static void TrySetUtf8Output()

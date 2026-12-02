@@ -11,6 +11,7 @@ public sealed class CommandLineParser
         bool listStyles = false;
         bool noPager = false;
         RenderMode mode = RenderMode.Ascii;
+        ImageMode images = ImageMode.Auto;
         string? filePath = null;
         var errors = new List<string>();
 
@@ -35,6 +36,15 @@ public sealed class CommandLineParser
             }
             else if (arg.StartsWith("--mode=", StringComparison.Ordinal))
                 mode = ParseMode(arg.Substring("--mode=".Length), errors);
+            else if (arg == "--images")
+            {
+                if (i + 1 < args.Length)
+                    images = ParseImageMode(args[++i], errors);
+                else
+                    errors.Add("Option '--images' requires a value.");
+            }
+            else if (arg.StartsWith("--images=", StringComparison.Ordinal))
+                images = ParseImageMode(arg.Substring("--images=".Length), errors);
             else if (arg.StartsWith('-'))
                 errors.Add($"Unknown option: {arg}");
             else if (filePath != null)
@@ -50,6 +60,7 @@ public sealed class CommandLineParser
             ListStyles = listStyles,
             NoPager = noPager,
             Mode = mode,
+            Images = images,
             FilePath = filePath,
             Errors = errors
         };
@@ -62,5 +73,14 @@ public sealed class CommandLineParser
 
         errors.Add($"Unknown mode: {value}");
         return RenderMode.Ascii;
+    }
+
+    private static ImageMode ParseImageMode(string value, List<string> errors)
+    {
+        if (Enum.TryParse<ImageMode>(value, ignoreCase: true, out var images) && Enum.IsDefined(images))
+            return images;
+
+        errors.Add($"Unknown images value: {value} (expected auto, on or off)");
+        return ImageMode.Auto;
     }
 }
