@@ -13,6 +13,12 @@
     <Version>1.3.7</Version> <!-- x-release-please-version -->
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
+    <!-- SignPath metadata restrictions check these PE headers on the signed exe:
+         ProductName must be the project name, ProductVersion the bare release
+         version (no "+<commit>" suffix the SDK appends by default) and FileVersion
+         that version plus ".0". -->
+    <Product>mdterm</Product>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -23,6 +29,10 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Fonts\*.flf" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MdTerm.Tests" />
   </ItemGroup>
 
   <ItemGroup>

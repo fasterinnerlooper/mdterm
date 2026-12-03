@@ -33,7 +33,7 @@ Render Markdown files as styled terminal output.
 
 ### Download a release
 
-Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest).
+Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest). Windows builds are signed; see the [code signing policy](#code-signing-policy).
 
 ### Package manager commands
 
@@ -71,6 +71,19 @@ If you want to build, test, or contribute to mdterm, see [CONTRIBUTING.md](CONTR
 ## Privacy
 
 mdterm is a local CLI tool. It reads a Markdown file from disk and renders it in your terminal. The application code in this repository does not include telemetry, analytics, or outbound network calls for document rendering.
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+
+The Windows executable (`mdterm.exe`) in each release is built from this repository by the [release workflow](.github/workflows/release.yml) on GitHub-hosted runners and signed through SignPath. Every signing request is approved by hand.
+
+- Committers and reviewers: [fasterinnerlooper](https://github.com/fasterinnerlooper)
+- Approvers: [fasterinnerlooper](https://github.com/fasterinnerlooper)
+
+Changes from contributors outside this list are reviewed before they are merged.
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. See also [Privacy](#privacy).
 
 ## Security
 

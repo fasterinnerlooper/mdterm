@@ -77,6 +77,11 @@ jobs:
     if: ${{ !cancelled() && needs.resolve.result == 'success' }}
     permissions:
       contents: read
+      # SignPath's action downloads the unsigned artifact with GITHUB_TOKEN.
+      actions: read
+
+    env:
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
 
     defaults:
       run:
@@ -113,6 +118,43 @@ jobs:
 
       - name: Publish
         run: dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:Version=${{ needs.resolve.outputs.version }} -o ./publish
+
+      # Windows signing via SignPath Foundation (see packaging/signpath/).
+      # Skipped until SIGNPATH_API_TOKEN is set; once set, a failed or
+      # unapproved signing request fails the release rather than shipping an
+      # unsigned exe. Each request needs manual approval in SignPath.
+      - name: Upload unsigned exe for signing
+        id: upload-unsigned
+        if: matrix.runtime == 'win-x64' && env.SIGNPATH_API_TOKEN != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mdterm-win-x64-unsigned
+          path: ./publish/mdterm.exe
+          if-no-files-found: error
+
+      - name: Sign exe with SignPath
+        if: matrix.runtime == 'win-x64' && env.SIGNPATH_API_TOKEN != ''
+        uses: signpath/github-action-submit-signing-request@a2c5b60d9c75f073142b653c354b632eedce097b # v3.2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'mdterm' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          # Leaves time to approve the request by hand.
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: ./signed
+          parameters: |
+            version: ${{ toJSON(needs.resolve.outputs.version) }}
+
+      - name: Replace exe with signed copy
+        if: matrix.runtime == 'win-x64' && env.SIGNPATH_API_TOKEN != ''
+        run: |
+          $sig = Get-AuthenticodeSignature ./signed/mdterm.exe
+          if ($sig.Status -ne 'Valid') { throw "Signed exe has signature status '$($sig.Status)'" }
+          Write-Host "Signed by: $($sig.SignerCertificate.Subject)"
+          Copy-Item ./signed/mdterm.exe ./publish/mdterm.exe -Force
 
       - name: Install CycloneDX tool
         run: dotnet tool install --global CycloneDX --version 5.4.0
@@ -203,19 +245,26 @@ jobs:
     permissions: {}
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
-      SCOOP_BUCKET_TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+      # Write deploy key on fasterinnerlooper/scoop-bucket (scoped to that repo).
+      SCOOP_DEPLOY_KEY: ${{ secrets.SCOOP_DEPLOY_KEY }}
     steps:
       - name: Download rendered packaging
-        if: env.SCOOP_BUCKET_TOKEN != ''
+        if: env.SCOOP_DEPLOY_KEY != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: packaging
           path: ./rendered
+      - name: Check out Scoop bucket
+        if: env.SCOOP_DEPLOY_KEY != ''
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: fasterinnerlooper/scoop-bucket
+          ssh-key: ${{ secrets.SCOOP_DEPLOY_KEY }}
+          path: scoop-bucket
       - name: Publish to Scoop bucket
-        if: env.SCOOP_BUCKET_TOKEN != ''
+        if: env.SCOOP_DEPLOY_KEY != ''
         run: |
           set -euo pipefail
-          git clone "https://x-access-token:${SCOOP_BUCKET_TOKEN}@github.com/fasterinnerlooper/scoop-bucket.git" scoop-bucket
           mkdir -p scoop-bucket/bucket
           cp rendered/scoop/mdterm.json scoop-bucket/bucket/
           cd scoop-bucket
