@@ -46,6 +46,14 @@ It validates the project on:
 - Types that produce a release: `feat` (minor), `fix`, `perf`, `deps`, `revert` (patch). A `!` after the type or a `BREAKING CHANGE:` footer produces a major bump.
 - Types that never produce a release on their own: `docs`, `refactor`, `test`, `build`, `ci`, `style`, `chore`.
 
+## Reviewing and merging
+
+PR bodies follow [the template](.github/pull_request_template.md): decisions to sign off, hurdles hit, risks with evidence, and a command to try. See [CLAUDE.md](CLAUDE.md) for how they're written.
+
+To merge, tick every decision you're keeping, then comment `/merge <one line in your own words>`. The [Merge command](.github/workflows/merge-command.yml) workflow squash-merges once every box is ticked and every check has passed (it waits up to 40 minutes for pending checks). Your line goes into the squash commit body as `Accepted: …`. If a condition isn't met, it replies saying which one.
+
+Only the repository owner can trigger it. It needs a `MERGE_TOKEN` repository secret, because merges made with the default `GITHUB_TOKEN` don't trigger the Release workflow. Use a fine-grained personal access token scoped to this repository, with **Contents: read and write** and **Pull requests: read and write**.
+
 ## Releases
 
 Releases are cut deliberately, not on every merge.
