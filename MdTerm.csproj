@@ -14,9 +14,10 @@
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <!-- SignPath metadata restrictions check these PE headers on the signed exe:
-         ProductName must be the project name and ProductVersion the bare release
-         version (no "+<commit>" suffix the SDK appends by default). -->
-    <Product>MdTerm</Product>
+         ProductName must be the project name, ProductVersion the bare release
+         version (no "+<commit>" suffix the SDK appends by default) and FileVersion
+         that version plus ".0". -->
+    <Product>mdterm</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
