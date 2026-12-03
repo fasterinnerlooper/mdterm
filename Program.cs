@@ -94,6 +94,35 @@ internal class Program
         }
     }
 
+    private static Encoding? TrySetUtf8Input()
+    {
+        try
+        {
+            var original = Console.InputEncoding;
+            Console.InputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            return original;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+    }
+
+    private static void RestoreInputEncoding(Encoding? original)
+    {
+        if (original == null)
+            return;
+
+        try
+        {
+            Console.InputEncoding = original;
+        }
+        catch (IOException)
+        {
+            // Console went away; nothing to restore.
+        }
+    }
+
     private static void WriteWithPager(Action renderAction)
     {
         // Capture Console output while rendering
@@ -134,34 +163,56 @@ internal class Program
                 FileName = pager,
                 Arguments = pagerArgs,
                 RedirectStandardInput = true,
-                StandardInputEncoding = Console.OutputEncoding,
-                UseShellExecute = false,
-                CreateNoWindow = true
+                // Always pipe UTF-8 (no BOM), independent of whatever the console code page is.
+                StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
+                // The pager must share our console: CreateNoWindow (CREATE_NO_WINDOW) starts it
+                // with no console attached, so it sees no TTY and just dumps everything like cat.
+                UseShellExecute = false
             };
 
-            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager).Equals("less", StringComparison.OrdinalIgnoreCase)
-                && Environment.GetEnvironmentVariable("LESS") == null)
+            if (Path.GetFileNameWithoutExtension(pager).Equals("less", StringComparison.OrdinalIgnoreCase))
             {
-                psi.Environment["LESS"] = "-R";
+                // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
+                if (Environment.GetEnvironmentVariable("LESS") == null)
+                    psi.Environment["LESS"] = "-R";
+
+                // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less
+                // treats input as a single-byte charset and box-drawing characters come out as
+                // mojibake like "ÔöÇ". Respect an explicit charset setting.
+                if (Environment.GetEnvironmentVariable("LESSCHARSET") == null
+                    && Environment.GetEnvironmentVariable("LESSCHARDEF") == null)
+                {
+                    psi.Environment["LESSCHARSET"] = "utf-8";
+                }
             }
 
-            using var proc = Process.Start(psi);
-            if (proc != null)
+            // If configured anyway, Windows' more.com decodes piped input with the console *input* code page (OEM, e.g.
+            // 850), so UTF-8 box-drawing characters come out as "ÔöÇ". Switch it to UTF-8 while the
+            // pager runs; the code page is console-wide, so put it back afterwards.
+            var originalInputEncoding = TrySetUtf8Input();
+            try
             {
-                using (var writer = proc.StandardInput)
+                using var proc = Process.Start(psi);
+                if (proc != null)
                 {
-                    try
+                    using (var writer = proc.StandardInput)
                     {
-                        writer.Write(content);
+                        try
+                        {
+                            writer.Write(content);
+                        }
+                        catch (IOException)
+                        {
+                            // User quit the pager before reading everything.
+                        }
                     }
-                    catch (IOException)
-                    {
-                        // User quit the pager before reading everything.
-                    }
+                    proc.WaitForExit();
+                    return;
                 }
-                proc.WaitForExit();
-                return;
+            }
+            finally
+            {
+                RestoreInputEncoding(originalInputEncoding);
             }
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
@@ -199,17 +250,44 @@ internal class Program
         var configured = Environment.GetEnvironmentVariable("MDTERM_PAGER")
                          ?? Environment.GetEnvironmentVariable("PAGER");
 
+        // No default pager on Windows: more.com mangles UTF-8 (lines of box-drawing characters
+        // disappear), and less isn't installed by default. The terminal's scrollback works instead.
         if (configured == null)
-            return OperatingSystem.IsWindows() ? ("more", "") : ("less", "");
+            return OperatingSystem.IsWindows() ? (null, "") : ("less", "");
 
         configured = configured.Trim();
         if (configured.Length == 0 || configured == "cat")
             return (null, "");
 
-        var split = configured.IndexOf(' ');
+        return SplitPagerCommand(configured, File.Exists);
+    }
+
+    /// <summary>
+    /// Splits a pager command line into program and arguments. Handles a quoted program path
+    /// ("C:\Program Files\...\less.exe" -R) and an unquoted one containing spaces, which is
+    /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
+    /// </summary>
+    internal static (string Pager, string Args) SplitPagerCommand(string command, Func<string, bool> fileExists)
+    {
+        if (command[0] == '"')
+        {
+            var close = command.IndexOf('"', 1);
+            if (close > 0)
+                return (command[1..close], command[(close + 1)..].Trim());
+        }
+
+        // Longest prefix, ending at a space, that names an existing file.
+        for (var end = command.Length; end > 0; end = command.LastIndexOf(' ', end - 1))
+        {
+            var candidate = command[..end];
+            if (fileExists(candidate) || fileExists(candidate + ".exe"))
+                return (candidate, command[end..].Trim());
+        }
+
+        var split = command.IndexOf(' ');
         return split < 0
-            ? (configured, "")
-            : (configured[..split], configured[(split + 1)..].TrimStart());
+            ? (command, "")
+            : (command[..split], command[(split + 1)..].TrimStart());
     }
 
     private static void RenderTableOfContents(IReadOnlyList<TocEntry> toc)

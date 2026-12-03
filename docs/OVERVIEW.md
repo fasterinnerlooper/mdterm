@@ -15,7 +15,7 @@ Branching, commit conventions and the release procedure are in [CONTRIBUTING.md]
 - Prints a numbered **table of contents** (`1`, `1.1`, `1.2.1`, …) built from the document's headings.
 - Renders H1–H3 as **FIGlet ASCII-art** (blue), H4–H6 as styled text.
 - Renders paragraphs (with bold/italic/links), fenced code blocks (bordered panel), tables (rounded grid), and ordered/unordered lists.
-- Pipes the whole output through a **pager** (`more` on Windows, `less -R` elsewhere), falling back to stdout.
+- Pipes the whole output through a **pager** (`MDTERM_PAGER`/`PAGER`, else `less -R`; on Windows only when one is configured, since `more.com` mangles UTF-8), falling back to stdout.
 
 No network I/O, no config files, no telemetry.
 
