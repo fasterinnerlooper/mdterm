@@ -30,6 +30,13 @@
     <EmbeddedResource Include="Fonts\*.flf" />
   </ItemGroup>
 
+  <!-- Ship license notices beside the exe in every release archive
+       (BSD/MIT require them in binary distributions); keep them out of
+       the single-file bundle so users can read them. -->
+  <ItemGroup>
+    <None Include="LICENSE;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
   <ItemGroup>
     <Compile Remove="tests/**" />
     <None Remove="tests/**" />
