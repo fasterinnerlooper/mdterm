@@ -91,7 +91,7 @@ internal class Program
             return null;
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var images = ChafaImageRenderer.TryCreate(baseDirectory);
+        var images = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
         if (images == null && options.Images == ImageMode.On)
             Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
 

@@ -56,7 +56,9 @@ public sealed class ImageParagraphRenderer : INodeRenderer
         foreach (var img in ((IElement)node).Children.Where(c => c.TagName == "IMG"))
         {
             var src = img.GetAttribute("src");
-            var picture = string.IsNullOrEmpty(src) ? null : _images.Render(src, maxColumns, MaxRows);
+            var picture = string.IsNullOrEmpty(src)
+                ? null
+                : _images.Render(src, maxColumns, MaxRows, console.Profile.Capabilities.ColorSystem);
 
             if (picture == null)
             {

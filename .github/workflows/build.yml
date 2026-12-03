@@ -41,5 +41,13 @@ jobs:
       - name: Build
         run: dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
 
+      # Ubuntu's chafa (1.14 on 24.04) exercises the real image path; elsewhere that test is skipped.
+      - name: Install chafa
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q chafa
+          echo "MDTERM_REQUIRE_CHAFA=1" >> "$GITHUB_ENV"
+
       - name: Test
         run: dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release

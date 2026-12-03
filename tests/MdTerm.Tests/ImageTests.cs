@@ -1,4 +1,5 @@
 using MdTerm.Rendering.Images;
+using Spectre.Console;
 
 namespace MdTerm.Tests;
 
@@ -23,10 +24,12 @@ public sealed class ImageTests : IDisposable
     private sealed class FakeImageRenderer(string? picture) : IImageRenderer
     {
         public List<string> Requests { get; } = [];
+        public List<ColorSystem> Colors { get; } = [];
 
-        public string? Render(string source, int maxColumns, int maxRows)
+        public string? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
         {
             Requests.Add(source);
+            Colors.Add(colors);
             return picture;
         }
     }
@@ -109,22 +112,61 @@ public sealed class ImageTests : IDisposable
         Assert.Contains("[image: red]", output);
     }
 
+    [Theory]
+    [InlineData("Chafa version 1.18.2\n\nLoaders: PNG", "1.18.2")]
+    [InlineData("Chafa version 1.8.0", "1.8.0")]
+    [InlineData("chafa: unknown option", null)]
+    [InlineData(null, null)]
+    public void Chafa_ParseVersion(string? output, string? expected)
+    {
+        Assert.Equal(expected == null ? null : Version.Parse(expected), ChafaImageRenderer.ParseVersion(output));
+    }
+
+    [Fact]
+    public void Chafa_VersionGate_RejectsUbuntu2204Build()
+    {
+        // Ubuntu 22.04 ships 1.8.0 (no --polite); 24.04 ships 1.14.0.
+        Assert.True(ChafaImageRenderer.ParseVersion("Chafa version 1.8.0") < ChafaImageRenderer.MinimumVersion);
+        Assert.True(ChafaImageRenderer.ParseVersion("Chafa version 1.14.0") >= ChafaImageRenderer.MinimumVersion);
+    }
+
+    [Theory]
+    [InlineData(ColorSystem.TrueColor, "full")]
+    [InlineData(ColorSystem.EightBit, "256")]
+    [InlineData(ColorSystem.Standard, "16")]
+    [InlineData(ColorSystem.Legacy, "8")]
+    [InlineData(ColorSystem.NoColors, "none")]
+    public void Chafa_ColorMode_FollowsTerminal(ColorSystem colors, string expected)
+    {
+        Assert.Equal(expected, ChafaImageRenderer.ColorMode(colors));
+    }
+
     [Fact]
     public void Chafa_RendersLocalPng_WhenInstalled()
     {
         var chafa = ChafaImageRenderer.TryCreate(_dir);
         if (chafa == null)
-            return; // chafa is optional; nothing to exercise on machines without it.
+        {
+            // chafa is optional locally. CI sets MDTERM_REQUIRE_CHAFA where it installs chafa,
+            // so this test can't pass vacuously there.
+            Assert.Null(Environment.GetEnvironmentVariable("MDTERM_REQUIRE_CHAFA"));
+            return;
+        }
 
         WriteImage("-dash.png");
 
-        var picture = chafa.Render("-dash.png", 4, 2);
+        var picture = chafa.Render("-dash.png", 4, 2, ColorSystem.TrueColor);
 
         Assert.NotNull(picture);
-        Assert.Contains("\u001b[", picture);
+        Assert.Contains("\u001b[38;2;", picture);
         // --polite=on: SGR colour codes only, nothing a pager would choke on.
         Assert.Matches(@"^(?:[^\u001b]|\u001b\[[0-9;]*m)*$", picture);
-        Assert.Null(chafa.Render("missing.png", 4, 2));
-        Assert.Null(chafa.Render("https://example.com/a.png", 4, 2));
+
+        var eightBit = chafa.Render("-dash.png", 4, 2, ColorSystem.EightBit);
+        Assert.NotNull(eightBit);
+        Assert.DoesNotContain("38;2;", eightBit);
+
+        Assert.Null(chafa.Render("missing.png", 4, 2, ColorSystem.TrueColor));
+        Assert.Null(chafa.Render("https://example.com/a.png", 4, 2, ColorSystem.TrueColor));
     }
 }
