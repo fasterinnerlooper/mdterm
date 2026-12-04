@@ -50,7 +50,9 @@ It validates the project on:
 
 PR bodies follow [the template](.github/pull_request_template.md): decisions to sign off, hurdles hit, risks with evidence, and a command to try. See [CLAUDE.md](CLAUDE.md) for how they're written.
 
-To merge, tick every decision you're keeping, then comment `/merge <one line in your own words>`. The [Merge command](.github/workflows/merge-command.yml) workflow squash-merges once every box is ticked and every check has passed (it waits up to 40 minutes for pending checks). Your line goes into the squash commit body as `Accepted: …`. If a condition isn't met, it replies saying which one.
+Ticking the decisions you're keeping is the sign-off. Then comment `/approve`, optionally followed by a note. The [Approve command](.github/workflows/approve-command.yml) workflow squash-merges once every box is ticked and every check has passed (it waits up to 40 minutes for pending checks). If a condition isn't met, it replies saying which one.
+
+The squash commit's subject is the PR title. Its body lists the kept decisions and your note (`Reviewer's note: …`). Neither line can be read by release-please as an extra commit. `/approve` refuses if the body would contain "BREAKING CHANGE", because release-please treats that as a major bump wherever it appears; mark breaking changes with `!` in the PR title instead. To set footers such as `Release-As:`, add a `BEGIN_COMMIT_OVERRIDE` … `END_COMMIT_OVERRIDE` block to the PR description; release-please reads it instead of the commit message.
 
 Only the repository owner can trigger it. It needs a `MERGE_TOKEN` repository secret, because merges made with the default `GITHUB_TOKEN` don't trigger the Release workflow. Use a fine-grained personal access token scoped to this repository, with **Contents: read and write** and **Pull requests: read and write**.
 

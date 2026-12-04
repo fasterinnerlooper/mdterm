@@ -1,7 +1,7 @@
-name: Merge command
+name: Approve command
 
-# The repository owner comments "/merge <one line in their own words>" on a PR.
-# See .github/scripts/merge-command.sh for the conditions checked before merging.
+# The repository owner signs off by ticking the PR's decision boxes, then comments "/approve" (optional note after it).
+# See .github/scripts/approve-command.sh for the conditions checked before merging.
 
 on:
   issue_comment:
@@ -10,7 +10,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: merge-command-${{ github.event.issue.number }}
+  group: approve-command-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:
@@ -18,7 +18,7 @@ jobs:
     if: >-
       github.event.issue.pull_request &&
       github.event.comment.user.login == github.repository_owner &&
-      startsWith(github.event.comment.body, '/merge')
+      startsWith(github.event.comment.body, '/approve')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -43,4 +43,4 @@ jobs:
           BOT_TOKEN: ${{ github.token }}
           # A merge pushed with github.token doesn't trigger other workflows (Release runs on push to main).
           MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
-        run: bash .github/scripts/merge-command.sh
+        run: bash .github/scripts/approve-command.sh
