@@ -22,6 +22,9 @@ public sealed class InlineMarkupRenderer
         };
     }
 
+    public static string ImagePlaceholder(string? alt)
+        => $"[dim][[image{(string.IsNullOrEmpty(alt) ? "" : ": " + alt.EscapeMarkup())}]][/]";
+
     public string RenderChildren(INode node)
         => string.Concat(node.ChildNodes.Select(Render));
 
@@ -46,10 +49,7 @@ public sealed class InlineMarkupRenderer
             case "BR":
                 return "\n";
             case "IMG":
-            {
-                var alt = el.GetAttribute("alt");
-                return $"[dim][[image{(string.IsNullOrEmpty(alt) ? "" : ": " + alt.EscapeMarkup())}]][/]";
-            }
+                return ImagePlaceholder(el.GetAttribute("alt"));
             case "INPUT" when string.Equals(el.GetAttribute("type"), "checkbox", StringComparison.OrdinalIgnoreCase):
                 return el.HasAttribute("checked") ? "[green]☑[/]" : "☐";
         }

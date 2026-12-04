@@ -1,6 +1,7 @@
 using MdTerm.Models;
 using MdTerm.Parsing;
 using MdTerm.Rendering;
+using MdTerm.Rendering.Images;
 using Spectre.Console;
 using Spectre.Console.Testing;
 
@@ -9,7 +10,7 @@ namespace MdTerm.Tests;
 internal static class RenderHelper
 {
     /// <param name="ansi">Emit ANSI styling and OSC 8 hyperlinks, as a real terminal would get.</param>
-    public static async Task<string> RenderAsync(string markdown, bool ansi = false)
+    public static async Task<string> RenderAsync(string markdown, IImageRenderer? images = null, bool ansi = false)
     {
         var parsed = await new HtmlMarkdownParser().ParseAsync(markdown);
         var console = new TestConsole().Width(200);
@@ -22,7 +23,7 @@ internal static class RenderHelper
         AnsiConsole.Console = console;
         try
         {
-            RendererFactory.Create(RenderMode.Ascii).RenderBody(parsed.Document);
+            RendererFactory.Create(RenderMode.Ascii, images).RenderBody(parsed.Document);
         }
         finally
         {
