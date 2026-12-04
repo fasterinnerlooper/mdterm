@@ -70,7 +70,7 @@ public sealed class ListRenderer : INodeRenderer
                 if (content.Length == 0)
                     return;
 
-                foreach (var part in content.Split('\n'))
+                foreach (var part in MarkupLines.Split(content))
                 {
                     lines.Add((itemEmitted ? continuation : indent + marker) + part.Trim());
                     itemEmitted = true;
@@ -88,6 +88,18 @@ public sealed class ListRenderer : INodeRenderer
                         itemEmitted = true;
                     }
                     lines.AddRange(BuildLines(childEl, depth + 1));
+                }
+                else if (child is IElement pre && pre.TagName == "PRE")
+                {
+                    // A fenced code block keeps its own line breaks and indentation, under the item text.
+                    Flush();
+                    if (!itemEmitted)
+                    {
+                        lines.Add(indent + marker.TrimEnd());
+                        itemEmitted = true;
+                    }
+                    lines.AddRange(pre.TextContent.Replace("\r\n", "\n").TrimEnd('\n').Split('\n')
+                        .Select(l => $"{continuation}[dim]{l.EscapeMarkup()}[/]"));
                 }
                 else if (child is IElement p && p.TagName == "P")
                 {

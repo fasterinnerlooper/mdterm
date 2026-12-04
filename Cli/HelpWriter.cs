@@ -20,6 +20,7 @@ public static class HelpWriter
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Environment:[/]");
         AnsiConsole.MarkupLine("  MDTERM_PAGER, PAGER Pager command (default: less -R; none on Windows)");
+        AnsiConsole.MarkupLine("  MDTERM_DEBUG        Show stack traces for internal errors");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Examples:[/]");
         AnsiConsole.MarkupLine("  mdterm document.md");

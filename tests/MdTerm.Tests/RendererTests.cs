@@ -110,4 +110,37 @@ public class RendererTests
 
         Assert.Contains("│ q", output);
     }
+
+    [Fact]
+    public async Task List_FencedCodeInItem_RendersEachLineIndented()
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync(
+            "1. **Code:**\n\n   ```bash\n   echo \"[x]\"\n     indented\n   ```\n"));
+
+        var echo = Assert.Single(lines, l => l.Contains("echo \"[x]\""));
+        var indented = Assert.Single(lines, l => l.Contains("indented"));
+        Assert.Equal(LeadingSpaces(echo) + 2, LeadingSpaces(indented));
+        Assert.True(LeadingSpaces(echo) >= 5, "code lines sit under the item text, not at the margin");
+    }
+
+    [Theory]
+    [InlineData("- **first  \nsecond**")]
+    [InlineData("> **first  \nsecond**")]
+    [InlineData("- [first  \nsecond](http://x)")]
+    public async Task StyledSpan_AcrossHardBreak_StaysStyledOnBothLines(string markdown)
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync(markdown, ansi: true));
+
+        // Each half carries its own SGR escape right before the text.
+        Assert.Matches("\u001b\\[[0-9;]+mfirst", Assert.Single(lines, l => l.Contains("first")));
+        Assert.Matches("\u001b\\[[0-9;]+msecond", Assert.Single(lines, l => l.Contains("second")));
+    }
+
+    [Fact]
+    public void MarkupLines_Split_ReopensTagsOnEachLine()
+    {
+        var lines = Rendering.Ascii.MarkupLines.Split("[bold]a[[b]]\n[red]c[/]\nd[/] e");
+
+        Assert.Equal(new[] { "[bold]a[[b]][/]", "[bold][red]c[/][/]", "[bold]d[/] e" }, lines);
+    }
 }

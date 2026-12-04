@@ -64,7 +64,7 @@ public sealed class BlockquoteRenderer : INodeRenderer
             }
             else
             {
-                lines.AddRange(_inline.RenderChildren(child).Trim('\n').Split('\n')
+                lines.AddRange(MarkupLines.Split(_inline.RenderChildren(child).Trim('\n'))
                     .Select(l => bar + l));
             }
         }
