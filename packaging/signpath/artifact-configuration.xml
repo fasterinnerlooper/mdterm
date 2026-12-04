@@ -6,14 +6,15 @@
 
   The release workflow uploads a GitHub artifact containing only mdterm.exe;
   upload-artifact zips it, hence the <zip-file> root. The release version is
-  passed in as the "version" parameter and enforced against the PE headers.
+  passed in as the "version" parameter and enforced against the PE headers
+  (FileVersion is the release version plus ".0", from MdTerm.csproj).
 -->
 <artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
   <parameters>
     <parameter name="version" required="true" />
   </parameters>
   <zip-file>
-    <pe-file path="mdterm.exe" product-name="MdTerm" product-version="${version}">
+    <pe-file path="mdterm.exe" product-name="mdterm" product-version="${version}" file-version="${version}.0">
       <authenticode-sign />
     </pe-file>
   </zip-file>

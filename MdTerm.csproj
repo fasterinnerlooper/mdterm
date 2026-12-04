@@ -14,9 +14,10 @@
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <!-- SignPath metadata restrictions check these PE headers on the signed exe:
-         ProductName must be the project name and ProductVersion the bare release
-         version (no "+<commit>" suffix the SDK appends by default). -->
-    <Product>MdTerm</Product>
+         ProductName must be the project name, ProductVersion the bare release
+         version (no "+<commit>" suffix the SDK appends by default) and FileVersion
+         that version plus ".0". -->
+    <Product>mdterm</Product>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
@@ -28,6 +29,17 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Fonts\*.flf" />
+  </ItemGroup>
+
+  <!-- Ship license notices beside the exe in every release archive
+       (BSD/MIT require them in binary distributions); keep them out of
+       the single-file bundle so users can read them. -->
+  <ItemGroup>
+    <None Include="LICENSE;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="MdTerm.Tests" />
   </ItemGroup>
 
   <ItemGroup>

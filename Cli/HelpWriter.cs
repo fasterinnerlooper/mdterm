@@ -19,7 +19,7 @@ public static class HelpWriter
         AnsiConsole.MarkupLine("  --images <when>     Render local images with chafa: auto, on, off (default: auto)");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Environment:[/]");
-        AnsiConsole.MarkupLine("  MDTERM_PAGER, PAGER Pager command (default: less -R, or more on Windows)");
+        AnsiConsole.MarkupLine("  MDTERM_PAGER, PAGER Pager command (default: less -R; none on Windows)");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Examples:[/]");
         AnsiConsole.MarkupLine("  mdterm document.md");

@@ -62,7 +62,9 @@ Pass the path to a Markdown file and mdterm will render it directly in your term
 
 Images that sit on their own line are drawn in the terminal when [chafa](https://hpjansson.org/chafa/) is on your `PATH` (`winget install hpjansson.Chafa`, `brew install chafa`, `pacman -S chafa`). Only local files are rendered; remote images, and images mixed into text, stay as `[image: alt]` placeholders. `--images auto` (the default) renders only when writing to a terminal, `--images on` also renders into redirected output, and `--images off` disables it.
 
-Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected.
+Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less` or `more`.
+
+Markdown files are treated as untrusted: control characters (including escape sequences, raw or as `&#27;` entities) are replaced with U+FFFD before rendering, and only `http`, `https` and `mailto` links become terminal hyperlinks.
 
 ## Contributing
 
@@ -91,4 +93,4 @@ If you discover a vulnerability, use the private reporting process described in 
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+This project is licensed under the [MIT License](LICENSE). Bundled third-party components and their licenses are listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

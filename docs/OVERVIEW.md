@@ -15,7 +15,7 @@ Branching, commit conventions and the release procedure are in [CONTRIBUTING.md]
 - Prints a numbered **table of contents** (`1`, `1.1`, `1.2.1`, …) built from the document's headings.
 - Renders H1–H3 as **FIGlet ASCII-art** (blue), H4–H6 as styled text.
 - Renders paragraphs (with bold/italic/links), fenced code blocks (bordered panel), tables (rounded grid), and ordered/unordered lists.
-- Pipes the whole output through a **pager** (`more` on Windows, `less -R` elsewhere), falling back to stdout.
+- Pipes the whole output through a **pager** (`MDTERM_PAGER`/`PAGER`, else `less -R`; on Windows only when one is configured, since `more.com` mangles UTF-8), falling back to stdout.
 
 No network I/O, no config files, no telemetry.
 
@@ -38,12 +38,15 @@ Parsing is hand-rolled ([Cli/CommandLineParser.cs](../Cli/CommandLineParser.cs))
 ### Pipeline
 
 ```
-file.md ──► Markdig (Markdown → HTML) ──► AngleSharp (HTML → DOM) ──► TOC pass ──► node renderers ──► captured string ──► pager
+file.md ──► Markdig (Markdown → HTML) ──► AngleSharp (HTML → DOM) ──► sanitise ──► TOC pass ──► node renderers ──► captured string ──► pager
 ```
 
 1. **Parse** — [Parsing/HtmlMarkdownParser.cs](../Parsing/HtmlMarkdownParser.cs)
    - Markdig pipeline: `UseAdvancedExtensions()` + `UseEmojiAndSmiley()` → HTML string.
-   - AngleSharp loads the HTML into an `IDocument` (a browser-style DOM).
+   - AngleSharp loads the HTML into an `IDocument` (a browser-style DOM). `Configuration.Default` has no loader or scripting, so raw HTML fetches and runs nothing.
+   - `ControlCharacterSanitizer` replaces C0/C1 controls (except `
+`, `	`) in every text node and attribute with U+FFFD. It runs on the DOM, not the source, so entity-decoded ESCs are caught too.
+   - Markdig's depth-limit `ArgumentException` is rethrown as `MarkdownParseException`; `Program` reports it and exits 1.
    - TOC pass walks `h1..h6`, maintains per-level counters, writes the dotted number into each heading's `id`, and returns `TocEntry` list.
    - Result: `ParsedDocument { Document, TableOfContents }` ([Models/ParsedDocument.cs](../Models/ParsedDocument.cs)).
 2. **Render** — [Rendering/Ascii/AsciiDocumentRenderer.cs](../Rendering/Ascii/AsciiDocumentRenderer.cs)
@@ -51,6 +54,7 @@ file.md ──► Markdig (Markdown → HTML) ──► AngleSharp (HTML → DOM
    - All output goes through **Spectre.Console** (`AnsiConsole`) markup.
 3. **Page** — `Program.WriteWithPager` ([Program.cs](../Program.cs))
    - Swaps `Console.Out` for a `StringWriter`, runs TOC + body rendering, restores stdout, then spawns the pager with redirected stdin and writes the buffer to it. Any exception spawning the pager → plain `Console.Write`.
+   - `Cli/PagerResolver` turns the pager name into an absolute path by searching fully-qualified `PATH` entries only (`.com`/`.exe` on Windows; exec bit required on Unix). Never hand `Process.Start` a bare name: .NET on Unix and `CreateProcess` on Windows both search the current directory first.
 
 ### Renderer registry
 
