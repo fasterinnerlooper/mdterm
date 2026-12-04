@@ -1,0 +1,46 @@
+name: Approve command
+
+# The repository owner signs off by ticking the PR's decision boxes, then comments "/approve" (optional note after it).
+# See .github/scripts/approve-command.sh for the conditions checked before merging.
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+concurrency:
+  group: approve-command-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.user.login == github.repository_owner &&
+      startsWith(github.event.comment.body, '/approve')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      # issue_comment runs from the default branch, so this checks out main, never the PR's code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Merge if approved
+        env:
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.issue.number }}
+          # Untrusted text: passed via env, never interpolated into the script.
+          COMMENT: ${{ github.event.comment.body }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          GH_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ github.token }}
+          # A merge pushed with github.token doesn't trigger other workflows (Release runs on push to main).
+          MERGE_TOKEN: ${{ secrets.MERGE_TOKEN }}
+        run: bash .github/scripts/approve-command.sh
