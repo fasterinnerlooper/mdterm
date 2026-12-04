@@ -84,10 +84,23 @@ internal class Program
             renderer.RenderBody(parsed.Document);
         }
 
-        if (options.NoPager || Console.IsOutputRedirected)
-            Render();
-        else
-            WriteWithPager(Render);
+        try
+        {
+            if (options.NoPager || Console.IsOutputRedirected)
+                Render();
+            else
+                WriteWithPager(Render);
+        }
+        catch (Exception ex) when (Environment.GetEnvironmentVariable("MDTERM_DEBUG") is not { Length: > 0 })
+        {
+            // Anything thrown here is a renderer bug, not a problem with the document: the parser
+            // already accepted it. Say so in one line; MDTERM_DEBUG=1 lets the stack trace through.
+            Console.Out.Flush();
+            Console.Error.WriteLine();
+            Console.Error.WriteLine($"mdterm: internal error while rendering {options.FilePath}: {ex.Message}");
+            Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
+            return ExitError;
+        }
 
         return ExitOk;
     }
