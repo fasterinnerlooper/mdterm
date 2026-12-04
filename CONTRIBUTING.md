@@ -56,6 +56,18 @@ The squash commit's subject is the PR title. Its body lists the kept decisions a
 
 Only the repository owner can trigger it. It needs a `MERGE_TOKEN` repository secret, because merges made with the default `GITHUB_TOKEN` don't trigger the Release workflow. Use a fine-grained personal access token scoped to this repository, with **Contents: read and write** and **Pull requests: read and write**.
 
+The `main` ruleset requires an `approve` commit status from GitHub Actions, which only `/approve` sets, just before it merges. Until then GitHub's merge button is blocked, admins included, so `/approve` is the only way in. To recreate the rule:
+
+```sh
+gh api -X PUT repos/fasterinnerlooper/mdterm/rulesets/28439552 --input - <<'EOF'
+{"rules":[{"type":"deletion"},{"type":"non_fast_forward"},
+ {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":false,
+  "do_not_enforce_on_create":false,"required_status_checks":[{"context":"approve","integration_id":15368}]}}]}
+EOF
+```
+
+`15368` is the GitHub Actions app, so a status posted with any other token doesn't count.
+
 ## Releases
 
 Releases are cut deliberately, not on every merge.

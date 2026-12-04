@@ -9,6 +9,9 @@
 #   - the head commit hasn't moved since the command was read.
 # The squash commit body records the kept decisions and the optional note.
 #
+# Just before merging it sets the "approve" commit status on the head commit. The main ruleset
+# requires that status, so the merge button stays blocked until /approve has done its checks.
+#
 # Env: REPO, PR, COMMENT, COMMENT_ID, MERGE_TOKEN (merges, so release workflows fire),
 #      BOT_TOKEN (comments/reactions), WAIT_MINUTES (default 40; macOS x64 runners can queue for a while),
 #      DRY_RUN=1 to print instead of comment/react/merge (reads still need GH_TOKEN or gh auth).
@@ -35,6 +38,14 @@ refuse() {
     react confused
   fi
   exit 1
+}
+
+# The required status this command owns. Set only by this script, with BOT_TOKEN.
+STATUS_CONTEXT=approve
+set_status() {
+  if [[ "$DRY_RUN" == 1 ]]; then echo "[dry-run] status $STATUS_CONTEXT=$1: $2"; return 0; fi
+  GH_TOKEN="$BOT_TOKEN" gh api -X POST "repos/$REPO/statuses/$head" \
+    -f state="$1" -f context="$STATUS_CONTEXT" -f description="$2" > /dev/null
 }
 
 # --- The command itself -------------------------------------------------------------------------
@@ -82,7 +93,8 @@ if grep -qE 'BREAKING[- ]CHANGE' <<< "$commit_body"; then
 fi
 
 # --- CI: wait for pending checks, refuse on failures --------------------------------------------
-checks_jq='.statusCheckRollup[] |
+# Our own status is skipped: a failure left by an earlier attempt mustn't block a retry.
+checks_jq='.statusCheckRollup[] | select(.context != "'"$STATUS_CONTEXT"'") |
   if .__typename == "CheckRun" then
     if .status != "COMPLETED" then "pending \(.name)"
     elif (.conclusion == "SUCCESS" or .conclusion == "SKIPPED" or .conclusion == "NEUTRAL") then "ok \(.name)"
@@ -107,15 +119,20 @@ done
 
 # --- Merge ----------------------------------------------------------------------------------------
 if [[ "$DRY_RUN" == 1 ]]; then
+  set_status success "Approved by the owner via /approve"
   printf '[dry-run] would squash-merge #%s at %s as:\n%s (#%s)\n\n%s\n' "$PR" "$head" "$title" "$PR" "$commit_body"
   exit 0
 fi
 
 [[ -n "${MERGE_TOKEN:-}" ]] || refuse "The \`MERGE_TOKEN\` secret isn't set. Merges made with the default token don't trigger the release workflow; see CONTRIBUTING.md."
 
+set_status success "Approved by the owner via /approve"
+
 # --match-head-commit: refuse if someone pushed while we were waiting on checks.
 if ! GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --squash \
     --subject "$title (#$PR)" --body "$commit_body" --match-head-commit "$head"; then
+  # Withdraw the status, or the merge button would open for this commit without /approve's body.
+  set_status failure "Merge failed; comment /approve again" || true
   refuse "\`gh pr merge\` failed (new commits pushed, branch out of date, or token lacks access). See the workflow log."
 fi
 react rocket
