@@ -16,10 +16,24 @@ public sealed class HtmlMarkdownParser : IMarkdownParser
 
     public async Task<ParsedDocument> ParseAsync(string markdown)
     {
-        var html = Markdown.ToHtml(markdown, _pipeline);
+        string html;
+        try
+        {
+            html = Markdown.ToHtml(markdown, _pipeline);
+        }
+        catch (ArgumentException ex)
+        {
+            // Markdig rejects pathologically nested input (its depth limit) with ArgumentException.
+            throw new MarkdownParseException(ex.Message, ex);
+        }
 
+        // Configuration.Default has no loader or scripting: raw HTML in the markdown fetches
+        // and executes nothing. Keep it that way.
         var context = BrowsingContext.New(Configuration.Default);
         var document = await context.OpenAsync(req => req.Content(html));
+
+        // Before the TOC is built, so heading text is clean everywhere it is used.
+        ControlCharacterSanitizer.Sanitize(document);
 
         var toc = BuildTableOfContents(document);
 

@@ -64,7 +64,16 @@ internal class Program
         var markdown = await File.ReadAllTextAsync(options.FilePath);
 
         IMarkdownParser mdParser = new HtmlMarkdownParser();
-        var parsed = await mdParser.ParseAsync(markdown);
+        ParsedDocument parsed;
+        try
+        {
+            parsed = await mdParser.ParseAsync(markdown);
+        }
+        catch (MarkdownParseException ex)
+        {
+            Console.Error.WriteLine($"mdterm: cannot render {options.FilePath}: {ex.Message}");
+            return ExitError;
+        }
 
         var renderer = RendererFactory.Create(options.Mode);
 
@@ -149,7 +158,8 @@ internal class Program
             return;
         }
 
-        var (pager, pagerArgs) = ResolvePager();
+        // Always an absolute path from PATH: never a binary planted in the current directory.
+        var pager = PagerResolver.Resolve();
         if (pager == null)
         {
             Console.Write(content);
@@ -160,8 +170,8 @@ internal class Program
         {
             var psi = new ProcessStartInfo
             {
-                FileName = pager,
-                Arguments = pagerArgs,
+                FileName = pager.FileName,
+                Arguments = pager.Arguments,
                 RedirectStandardInput = true,
                 // Always pipe UTF-8 (no BOM), independent of whatever the console code page is.
                 StandardInputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
@@ -170,7 +180,9 @@ internal class Program
                 UseShellExecute = false
             };
 
-            if (Path.GetFileNameWithoutExtension(pager).Equals("less", StringComparison.OrdinalIgnoreCase))
+            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
+            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
+                && Environment.GetEnvironmentVariable("LESS") == null)
             {
                 // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
                 if (Environment.GetEnvironmentVariable("LESS") == null)
