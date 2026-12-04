@@ -25,6 +25,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+      statuses: write # the "approve" status the main ruleset requires
     steps:
       # issue_comment runs from the default branch, so this checks out main, never the PR's code.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
