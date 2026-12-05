@@ -25,6 +25,10 @@ public sealed class InlineMarkupRenderer
     public static string ImagePlaceholder(string? alt)
         => $"[dim][[image{(string.IsNullOrEmpty(alt) ? "" : ": " + alt.EscapeMarkup())}]][/]";
 
+    /// <summary>Wraps already-escaped markup in a hyperlink when <paramref name="href"/> is safe to click.</summary>
+    public static string Link(string? href, string markup)
+        => IsHyperlinkable(href) ? $"[link={href!.EscapeMarkup()}][underline blue]{markup}[/][/]" : markup;
+
     public string RenderChildren(INode node)
         => string.Concat(node.ChildNodes.Select(Render));
 
@@ -39,13 +43,7 @@ public sealed class InlineMarkupRenderer
         switch (el.TagName)
         {
             case "A":
-            {
-                var linkText = RenderChildren(el);
-                var href = el.GetAttribute("href");
-                return IsHyperlinkable(href)
-                    ? $"[link={href!.EscapeMarkup()}][underline blue]{linkText}[/][/]"
-                    : linkText;
-            }
+                return Link(el.GetAttribute("href"), RenderChildren(el));
             case "BR":
                 return "\n";
             case "IMG":

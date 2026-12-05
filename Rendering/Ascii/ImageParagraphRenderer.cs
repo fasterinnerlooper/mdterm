@@ -5,8 +5,9 @@ using Spectre.Console;
 namespace MdTerm.Rendering.Ascii;
 
 /// <summary>
-/// Renders paragraphs that contain only images (e.g. <c>![diagram](diagram.png)</c> on its own line)
-/// as pictures. Images mixed with text stay inline placeholders via <see cref="InlineMarkupRenderer"/>.
+/// Renders paragraphs that contain only images (e.g. <c>![diagram](diagram.png)</c> on its own line),
+/// optionally each wrapped in a link (<c>[![badge](b.png)](https://…)</c>), as pictures.
+/// Images mixed with text stay inline placeholders via <see cref="InlineMarkupRenderer"/>.
 /// </summary>
 public sealed class ImageParagraphRenderer : INodeRenderer
 {
@@ -24,16 +25,48 @@ public sealed class ImageParagraphRenderer : INodeRenderer
     public int Priority => 95;
 
     public bool CanRender(INode node)
-    {
-        if (node is not IElement { TagName: "P" } el)
-            return false;
+        => node is IElement { TagName: "P" } el && ContainsOnlyImages(el, allowLinks: true);
 
+    public void Render(INode node)
+    {
+        foreach (var child in ((IElement)node).Children)
+        {
+            switch (child.TagName)
+            {
+                case "IMG":
+                    RenderImage(child, href: null);
+                    break;
+                case "A":
+                {
+                    // A picture can't carry an OSC 8 hyperlink, so the target goes on its own line after
+                    // the pictures; placeholders stay clickable themselves.
+                    var href = child.GetAttribute("href");
+                    var anyPicture = false;
+                    foreach (var img in child.Children.Where(c => c.TagName == "IMG"))
+                        anyPicture |= RenderImage(img, href);
+                    if (anyPicture && !string.IsNullOrWhiteSpace(href))
+                        AnsiConsole.Console.MarkupLine(Indent + InlineMarkupRenderer.Link(href, href.EscapeMarkup()));
+                    break;
+                }
+            }
+        }
+
+        AnsiConsole.Console.WriteLine();
+    }
+
+    /// <summary>True when <paramref name="el"/> holds at least one image and nothing but images, line
+    /// breaks, whitespace and (when allowed) links that themselves hold only images.</summary>
+    private static bool ContainsOnlyImages(IElement el, bool allowLinks)
+    {
         var sawImage = false;
         foreach (var child in el.ChildNodes)
         {
             switch (child)
             {
                 case IElement { TagName: "IMG" }:
+                    sawImage = true;
+                    break;
+                case IElement { TagName: "A" } link when allowLinks && ContainsOnlyImages(link, allowLinks: false):
                     sawImage = true;
                     break;
                 case IElement { TagName: "BR" }:
@@ -48,35 +81,33 @@ public sealed class ImageParagraphRenderer : INodeRenderer
         return sawImage;
     }
 
-    public void Render(INode node)
+    /// <returns>True when a picture was drawn, false when the placeholder was shown instead.</returns>
+    private bool RenderImage(IElement img, string? href)
     {
         var console = AnsiConsole.Console;
         var maxColumns = Math.Max(1, console.Profile.Width - Indent.Length);
 
-        foreach (var img in ((IElement)node).Children.Where(c => c.TagName == "IMG"))
+        var src = img.GetAttribute("src");
+        var picture = string.IsNullOrEmpty(src)
+            ? null
+            : _images.Render(src, maxColumns, MaxRows, console.Profile.Capabilities.ColorSystem);
+
+        if (picture == null)
         {
-            var src = img.GetAttribute("src");
-            var picture = string.IsNullOrEmpty(src)
-                ? null
-                : _images.Render(src, maxColumns, MaxRows, console.Profile.Capabilities.ColorSystem);
-
-            if (picture == null)
-            {
-                console.MarkupLine(Indent + InlineMarkupRenderer.ImagePlaceholder(img.GetAttribute("alt")));
-                continue;
-            }
-
-            // chafa output is raw ANSI; bypass Spectre's markup and width handling.
-            var writer = console.Profile.Out.Writer;
-            foreach (var line in picture.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
-            {
-                writer.Write(Indent);
-                writer.Write(line);
-                writer.Write(Environment.NewLine);
-            }
-            writer.Flush();
+            var placeholder = InlineMarkupRenderer.ImagePlaceholder(img.GetAttribute("alt"));
+            console.MarkupLine(Indent + (href == null ? placeholder : InlineMarkupRenderer.Link(href, placeholder)));
+            return false;
         }
 
-        console.WriteLine();
+        // chafa output is raw ANSI; bypass Spectre's markup and width handling.
+        var writer = console.Profile.Out.Writer;
+        foreach (var line in picture.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+        {
+            writer.Write(Indent);
+            writer.Write(line);
+            writer.Write(Environment.NewLine);
+        }
+        writer.Flush();
+        return true;
     }
 }

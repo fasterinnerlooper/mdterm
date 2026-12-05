@@ -86,6 +86,41 @@ public sealed class ImageTests : IDisposable
     }
 
     [Fact]
+    public async Task LinkedImageParagraph_RendersPictureThenLinkTarget()
+    {
+        var fake = new FakeImageRenderer("\u001b[31mAB\u001b[0m\n");
+
+        var output = await RenderHelper.RenderAsync("[![red](a.png)](https://example.ca)\n\nafter", fake);
+        var lines = RenderHelper.Lines(output);
+
+        Assert.Equal(["a.png"], fake.Requests);
+        Assert.Contains("  \u001b[31mAB\u001b[0m", lines);
+        Assert.DoesNotContain("[image", output);
+        var picture = Array.FindIndex(lines, l => l.Contains("AB"));
+        var link = Array.FindIndex(lines, l => l.Contains("https://example.ca"));
+        Assert.True(picture >= 0 && link > picture && link < Array.FindIndex(lines, l => l.Contains("after")));
+    }
+
+    [Fact]
+    public async Task LinkedImageRenderFails_FallsBackToPlaceholder()
+    {
+        var output = await RenderHelper.RenderAsync("[![red](a.png)](https://example.ca)", new FakeImageRenderer(null));
+
+        Assert.Contains("[image: red]", output);
+    }
+
+    [Fact]
+    public async Task LinkWithTextAndImage_StaysPlaceholder()
+    {
+        var fake = new FakeImageRenderer("PICTURE");
+
+        var output = await RenderHelper.RenderAsync("[logo ![red](a.png)](https://example.ca)", fake);
+
+        Assert.Empty(fake.Requests);
+        Assert.Contains("[image: red]", output);
+    }
+
+    [Fact]
     public async Task ImageMixedWithText_StaysPlaceholder()
     {
         var fake = new FakeImageRenderer("PICTURE");
