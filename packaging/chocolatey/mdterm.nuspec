@@ -5,8 +5,10 @@
     <version>VERSION_PLACEHOLDER</version>
     <title>MdTerm</title>
     <authors>fasterinnerlooper</authors>
+    <copyright>Copyright (c) 2026 fasterinnerlooper</copyright>
     <projectUrl>https://github.com/fasterinnerlooper/mdterm</projectUrl>
     <licenseUrl>https://github.com/fasterinnerlooper/mdterm/blob/main/LICENSE</licenseUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/fasterinnerlooper/mdterm@vVERSION_PLACEHOLDER/packaging/chocolatey/icon.svg</iconUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <description>MdTerm renders Markdown files as formatted, styled output directly in your terminal. Supports headings, code blocks, tables, lists, and multiple ASCII art styles.</description>
     <summary>Render Markdown files beautifully in the terminal</summary>
