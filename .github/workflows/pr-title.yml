@@ -3,10 +3,12 @@ name: PR Title
 # PRs are squash-merged, so the PR title becomes the commit message that
 # release-please parses. Enforce Conventional Commits on it.
 #
-# pull_request_target so it also runs for fork PRs; it never checks out PR code.
+# pull_request, not pull_request_target: the action only reads PR metadata
+# through the API, so the read-only token GitHub gives fork PRs is enough, and
+# GitHub now blocks pull_request_target on public repos by default.
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions: {}
