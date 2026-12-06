@@ -8,7 +8,7 @@ namespace MdTerm.Rendering.Images;
 /// Renders local images by piping them through the chafa CLI (https://hpjansson.org/chafa/).
 /// Uses Unicode symbols with SGR colours only, so the output survives <c>less -R</c> and capture.
 /// </summary>
-public sealed partial class ChafaImageRenderer : IImageRenderer
+public sealed partial class ChafaImageRenderer : IImageRenderer, IRasterRenderer
 {
     /// <summary>
     /// 1.10.0 added <c>--polite</c> and <c>--animate</c>; 1.12.4 fixed reading stdin on Windows.
@@ -60,13 +60,26 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
             return null;
         }
 
+        return Render(bytes, maxColumns, maxRows, colors, GraphicsProtocol.Symbols);
+    }
+
+    public string? Render(byte[] image, int maxColumns, int maxRows, ColorSystem colors, GraphicsProtocol protocol)
+    {
+        if (image.Length == 0 || image.Length > MaxImageBytes || maxColumns < 1 || maxRows < 1 || !_usable.Value)
+            return null;
+
         // The image goes in on stdin: chafa doesn't honour "--", so a path argument starting with '-'
-        // would be parsed as an option.
-        var output = Run(
+        // would be parsed as an option. No --probe: it's 1.14+, and chafa doesn't probe a pipe anyway,
+        // so pixel formats assume 10x20-pixel cells (Windows Terminal's virtual cell for sixel).
+        string[] args = protocol switch
+        {
+            GraphicsProtocol.Sixels => ["--format=sixels", "--polite=on", "--animate=off", "-s", $"{maxColumns}x{maxRows}", "-"],
+            GraphicsProtocol.Kitty => ["--format=kitty", "--polite=on", "--animate=off", "-s", $"{maxColumns}x{maxRows}", "-"],
             // Short forms for -c and -s: older releases document only those.
-            ["--format=symbols", "--polite=on", "--animate=off", "-c", ColorMode(colors),
-             "-s", $"{maxColumns}x{maxRows}", "-"],
-            bytes);
+            _ => ["--format=symbols", "--polite=on", "--animate=off", "-c", ColorMode(colors), "-s", $"{maxColumns}x{maxRows}", "-"]
+        };
+
+        var output = Run(args, image);
         return string.IsNullOrEmpty(output) ? null : output;
     }
 
