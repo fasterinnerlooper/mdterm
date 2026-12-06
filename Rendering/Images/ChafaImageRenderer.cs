@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 using Spectre.Console;
@@ -39,7 +38,7 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
     /// <param name="diagnostics">Receives a one-time warning if the installed chafa is too old.</param>
     public static ChafaImageRenderer? TryCreate(string baseDirectory, TextWriter? diagnostics = null)
     {
-        var chafa = FindOnPath("chafa");
+        var chafa = ExternalTool.FindOnPath("chafa");
         return chafa == null ? null : new ChafaImageRenderer(chafa, baseDirectory, diagnostics);
     }
 
@@ -107,75 +106,5 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
 
     /// <summary>Runs chafa and returns stdout, or null on failure, non-zero exit or timeout.</summary>
     private string? Run(IEnumerable<string> args, byte[]? stdin)
-    {
-        var psi = new ProcessStartInfo
-        {
-            FileName = _chafaPath,
-            RedirectStandardInput = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            StandardOutputEncoding = new UTF8Encoding(false),
-            UseShellExecute = false,
-            CreateNoWindow = true
-        };
-        foreach (var arg in args)
-            psi.ArgumentList.Add(arg);
-
-        try
-        {
-            using var proc = Process.Start(psi);
-            if (proc == null)
-                return null;
-
-            // Drain both pipes while writing stdin so a large image can't deadlock on a full buffer.
-            var stdout = proc.StandardOutput.ReadToEndAsync();
-            var stderr = proc.StandardError.ReadToEndAsync();
-            try
-            {
-                using var input = proc.StandardInput.BaseStream;
-                if (stdin != null)
-                    input.Write(stdin);
-            }
-            catch (IOException)
-            {
-                // chafa rejected the input and closed stdin early; the exit code tells us.
-            }
-
-            if (!proc.WaitForExit(Timeout))
-            {
-                try { proc.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
-                return null;
-            }
-
-            Task.WaitAll(stdout, stderr);
-            return proc.ExitCode == 0 ? stdout.Result : null;
-        }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
-        {
-            return null;
-        }
-    }
-
-    private static string? FindOnPath(string name)
-    {
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
-            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-
-        var extensions = OperatingSystem.IsWindows()
-            ? (Environment.GetEnvironmentVariable("PATHEXT") ?? ".EXE")
-                .Split(';', StringSplitOptions.RemoveEmptyEntries)
-            : [""];
-
-        foreach (var dir in dirs)
-        {
-            foreach (var ext in extensions)
-            {
-                var candidate = Path.Combine(dir.Trim('"'), name + ext);
-                if (File.Exists(candidate))
-                    return candidate;
-            }
-        }
-
-        return null;
-    }
+        => ExternalTool.Run(_chafaPath, args, stdin, Timeout);
 }

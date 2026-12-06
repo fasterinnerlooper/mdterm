@@ -12,6 +12,7 @@ public sealed class CommandLineParser
         bool noPager = false;
         RenderMode mode = RenderMode.Ascii;
         ImageMode images = ImageMode.Auto;
+        DiagramMode diagrams = DiagramMode.Auto;
         string? filePath = null;
         var errors = new List<string>();
 
@@ -45,6 +46,15 @@ public sealed class CommandLineParser
             }
             else if (arg.StartsWith("--images=", StringComparison.Ordinal))
                 images = ParseImageMode(arg.Substring("--images=".Length), errors);
+            else if (arg == "--diagrams")
+            {
+                if (i + 1 < args.Length)
+                    diagrams = ParseDiagramMode(args[++i], errors);
+                else
+                    errors.Add("Option '--diagrams' requires a value.");
+            }
+            else if (arg.StartsWith("--diagrams=", StringComparison.Ordinal))
+                diagrams = ParseDiagramMode(arg.Substring("--diagrams=".Length), errors);
             else if (arg.StartsWith('-'))
                 errors.Add($"Unknown option: {arg}");
             else if (filePath != null)
@@ -61,6 +71,7 @@ public sealed class CommandLineParser
             NoPager = noPager,
             Mode = mode,
             Images = images,
+            Diagrams = diagrams,
             FilePath = filePath,
             Errors = errors
         };
@@ -82,5 +93,14 @@ public sealed class CommandLineParser
 
         errors.Add($"Unknown images value: {value} (expected auto, on or off)");
         return ImageMode.Auto;
+    }
+
+    private static DiagramMode ParseDiagramMode(string value, List<string> errors)
+    {
+        if (Enum.TryParse<DiagramMode>(value, ignoreCase: true, out var diagrams) && Enum.IsDefined(diagrams))
+            return diagrams;
+
+        errors.Add($"Unknown diagrams value: {value} (expected auto, on or off)");
+        return DiagramMode.Auto;
     }
 }
