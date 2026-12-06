@@ -236,6 +236,13 @@ public sealed class DiagramTests
     }
 
     [Fact]
+    public void Merman_ProbeSource_UsesNewlineForm()
+    {
+        // "graph TD;" leans on optional grammar; a build that rejects it would be flagged as broken.
+        Assert.Equal("graph TD\nA-->B", MermanRenderer.ProbeSource);
+    }
+
+    [Fact]
     public void Merman_ProbeUsesRenderFlags()
     {
         var merman = new FakeMerman("drawn");

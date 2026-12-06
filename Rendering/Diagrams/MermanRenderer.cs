@@ -20,7 +20,7 @@ public sealed partial class MermanRenderer : IDiagramRenderer
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
     /// <summary>The diagram the probe asks merman-cli to draw.</summary>
-    internal const string ProbeSource = "graph TD; A-->B";
+    internal const string ProbeSource = "graph TD\nA-->B";
 
     private readonly Func<IEnumerable<string>, byte[]?, string?> _run;
     private readonly ToolCheck _check;
