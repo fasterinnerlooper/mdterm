@@ -99,6 +99,70 @@ public sealed class ImageTests : IDisposable
         var picture = Array.FindIndex(lines, l => l.Contains("AB"));
         var link = Array.FindIndex(lines, l => l.Contains("https://example.ca"));
         Assert.True(picture >= 0 && link > picture && link < Array.FindIndex(lines, l => l.Contains("after")));
+        Assert.Matches(@"^  [↑^] red · links to https://example\.ca$", lines[link]);
+    }
+
+    [Theory]
+    [InlineData("![A red square](a.png)", "A red square")]
+    [InlineData("![](a.png \"From the title\")", "From the title")]
+    [InlineData("![Alt wins](a.png \"title\")", "Alt wins")]
+    [InlineData("![two\nlines](a.png)", "two lines")]
+    [InlineData("[![](a.png)](https://example.ca)", "image links to https://example.ca")]
+    [InlineData("[![A red square](a.png)](https://example.ca)", "A red square · links to https://example.ca")]
+    public async Task DrawnPicture_CaptionUnderneath(string markdown, string expected)
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync(markdown, new FakeImageRenderer("AB\n")));
+
+        var picture = Array.FindIndex(lines, l => l.Contains("AB"));
+        Assert.Matches(@"^  [↑^] " + System.Text.RegularExpressions.Regex.Escape(expected) + "$", lines[picture + 1]);
+    }
+
+    [Fact]
+    public async Task DrawnPicture_NoAltTitleOrLink_NoCaption()
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync("![](a.png)\n\nafter", new FakeImageRenderer("AB\n")));
+
+        Assert.DoesNotContain(lines, l => l.Contains('↑') || l.Contains('^'));
+    }
+
+    [Fact]
+    public async Task AltWithMarkupCharacters_ShownLiterally()
+    {
+        var output = await RenderHelper.RenderAsync("![a [b] c](a.png)", new FakeImageRenderer("AB\n"));
+
+        Assert.Contains("a [b] c", output);
+    }
+
+    [Fact]
+    public async Task TwoImagesInOneLink_EachCaptioned()
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync("[![one](a.png)![two](b.png)](https://example.ca)", new FakeImageRenderer("AB\n")));
+
+        Assert.Contains(lines, l => l.EndsWith("one · links to https://example.ca"));
+        Assert.Contains(lines, l => l.EndsWith("two · links to https://example.ca"));
+    }
+
+    [Fact]
+    public async Task LinkedImageCaption_OnlyTargetIsHyperlinked()
+    {
+        var output = await RenderHelper.RenderAsync("[![red](a.png)](https://example.ca)", new FakeImageRenderer("AB\n"), ansi: true);
+        var caption = Assert.Single(RenderHelper.Lines(output), l => l.Contains("links to"));
+
+        // OSC 8 opens after the label, so only the URL is clickable.
+        var label = caption.IndexOf("links to", StringComparison.Ordinal);
+        var osc = caption.IndexOf("\u001b]8;", StringComparison.Ordinal);
+        Assert.True(osc > label, caption);
+        Assert.Contains("https://example.ca", caption[osc..]);
+    }
+
+    [Fact]
+    public async Task LinkedImageCaption_UnsafeTargetShownButNotClickable()
+    {
+        var output = await RenderHelper.RenderAsync("[![red](a.png)](javascript:alert(1))", new FakeImageRenderer("AB\n"), ansi: true);
+        var caption = Assert.Single(RenderHelper.Lines(output), l => l.Contains("links to"));
+
+        Assert.Contains("javascript:alert(1)", caption);
+        Assert.DoesNotContain("\u001b]8;", caption);
     }
 
     [Fact]
