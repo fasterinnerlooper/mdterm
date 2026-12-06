@@ -30,8 +30,12 @@ public static class PagerResolver
         string name, args;
         if (configured == null)
         {
-            // Windows ships more.com, not more.exe.
-            (name, args) = OperatingSystem.IsWindows() ? ("more.com", "") : ("less", "");
+            // No default on Windows: more.com reads piped input in the OEM code page and, even switched
+            // to UTF-8, drops lines made of box-drawing characters. less isn't installed by default,
+            // so the terminal's scrollback is the better fallback.
+            if (OperatingSystem.IsWindows())
+                return null;
+            (name, args) = ("less", "");
         }
         else
         {
@@ -39,10 +43,7 @@ public static class PagerResolver
             if (configured.Length == 0 || configured == "cat")
                 return null;
 
-            var split = configured.IndexOf(' ');
-            (name, args) = split < 0
-                ? (configured, "")
-                : (configured[..split], configured[(split + 1)..].TrimStart());
+            (name, args) = Split(configured, File.Exists);
         }
 
         // An explicit path (absolute, or relative like ./pager) is the user's own choice in their
@@ -52,6 +53,38 @@ public static class PagerResolver
 
         var resolved = FindOnPath(name, pathVariable);
         return resolved == null ? null : new PagerCommand(resolved, args);
+    }
+
+    /// <summary>
+    /// Splits a pager command into program and arguments. Handles a quoted program path
+    /// ("C:\Program Files\...\less.exe" -R) and an unquoted rooted one containing spaces, which is
+    /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
+    /// </summary>
+    internal static (string Name, string Args) Split(string command, Func<string, bool> fileExists)
+    {
+        if (command[0] == '"')
+        {
+            var close = command.IndexOf('"', 1);
+            if (close > 0)
+                return (command[1..close], command[(close + 1)..].Trim());
+        }
+
+        // Longest prefix, ending at a space, that names an existing file. Rooted paths only: probing a
+        // relative prefix would consult the current directory, which a cloned repository controls.
+        if (Path.IsPathRooted(command))
+        {
+            for (var end = command.Length; end > 0; end = command.LastIndexOf(' ', end - 1))
+            {
+                var candidate = command[..end];
+                if (fileExists(candidate) || fileExists(candidate + ".exe"))
+                    return (candidate, command[end..].Trim());
+            }
+        }
+
+        var split = command.IndexOf(' ');
+        return split < 0
+            ? (command, "")
+            : (command[..split], command[(split + 1)..].TrimStart());
     }
 
     private static string? FindOnPath(string name, string? pathVariable)

@@ -102,32 +102,24 @@ public sealed class PagerResolverTests : IDisposable
     }
 
     [Fact]
-    public void Default_OnWindows_ResolvesSystemMore()
+    public void Default_OnWindows_IsNoPager()
     {
         if (!OperatingSystem.IsWindows())
             return;
 
-        var result = PagerResolver.Resolve(null, Environment.GetEnvironmentVariable("PATH"));
-
-        Assert.NotNull(result);
-        Assert.True(Path.IsPathRooted(result.FileName));
-        Assert.Equal("more.com", Path.GetFileName(result.FileName), ignoreCase: true);
+        // more.com garbles UTF-8 box drawing; Windows output goes to scrollback unless a pager is set.
+        Assert.Null(PagerResolver.Resolve(null, Environment.GetEnvironmentVariable("PATH")));
     }
 
     [Fact]
-    public void Default_OnWindows_IgnoresPlantedMoreExe()
+    public void UnquotedPathWithSpaces_ResolvesWholePath()
     {
-        if (!OperatingSystem.IsWindows())
-            return;
+        var path = Plant(Dir("Program Files"), "my pager");
 
-        var cwd = Dir("repo");
-        Plant(cwd, "more");
-        Directory.SetCurrentDirectory(cwd);
+        var result = PagerResolver.Resolve(path + " -R", pathVariable: "");
 
-        var result = PagerResolver.Resolve(null, Environment.GetEnvironmentVariable("PATH"));
-
-        Assert.NotNull(result);
-        Assert.False(result.FileName.StartsWith(cwd, StringComparison.OrdinalIgnoreCase));
+        Assert.Equal(path, result?.FileName);
+        Assert.Equal("-R", result?.Arguments);
     }
 
     [Fact]

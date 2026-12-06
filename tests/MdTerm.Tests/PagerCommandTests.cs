@@ -1,3 +1,5 @@
+using MdTerm.Cli;
+
 namespace MdTerm.Tests;
 
 public class PagerCommandTests
@@ -9,7 +11,10 @@ public class PagerCommandTests
     [Fact]
     public void UnquotedPathWithSpaces_IsKeptWhole()
     {
-        var (pager, args) = Program.SplitPagerCommand(Less, OnlyLess);
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var (pager, args) = PagerResolver.Split(Less, OnlyLess);
 
         Assert.Equal(Less, pager);
         Assert.Equal("", args);
@@ -18,7 +23,10 @@ public class PagerCommandTests
     [Fact]
     public void UnquotedPathWithSpaces_SplitsTrailingArgs()
     {
-        var (pager, args) = Program.SplitPagerCommand(Less + " -R -S", OnlyLess);
+        if (!OperatingSystem.IsWindows())
+            return;
+
+        var (pager, args) = PagerResolver.Split(Less + " -R -S", OnlyLess);
 
         Assert.Equal(Less, pager);
         Assert.Equal("-R -S", args);
@@ -27,7 +35,7 @@ public class PagerCommandTests
     [Fact]
     public void QuotedPath_SplitsAtClosingQuote()
     {
-        var (pager, args) = Program.SplitPagerCommand($"\"{Less}\" -R", _ => false);
+        var (pager, args) = PagerResolver.Split($"\"{Less}\" -R", _ => false);
 
         Assert.Equal(Less, pager);
         Assert.Equal("-R", args);
@@ -36,9 +44,22 @@ public class PagerCommandTests
     [Fact]
     public void BareCommand_SplitsAtFirstSpace()
     {
-        var (pager, args) = Program.SplitPagerCommand("less -R", _ => false);
+        var (pager, args) = PagerResolver.Split("less -R", _ => false);
 
         Assert.Equal("less", pager);
         Assert.Equal("-R", args);
+    }
+
+    [Fact]
+    public void RelativeCommand_DoesNotProbeFiles()
+    {
+        // A prefix lookup on a relative name would read the current directory.
+        var probed = new List<string>();
+
+        var (pager, args) = PagerResolver.Split("my pager -R", path => { probed.Add(path); return true; });
+
+        Assert.Empty(probed);
+        Assert.Equal("my", pager);
+        Assert.Equal("pager -R", args);
     }
 }
