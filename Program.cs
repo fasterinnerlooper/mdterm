@@ -2,6 +2,7 @@ using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
 using MdTerm.Rendering;
+using MdTerm.Rendering.Diagrams;
 using MdTerm.Rendering.Images;
 using Spectre.Console;
 using System.Diagnostics;
@@ -76,7 +77,7 @@ internal class Program
             return ExitError;
         }
 
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options));
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options), CreateDiagramRenderer(options));
 
         void Render()
         {
@@ -118,6 +119,20 @@ internal class Program
             Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
 
         return images;
+    }
+
+    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options)
+    {
+        // Same rule as images: redirected output keeps the source unless asked otherwise.
+        if (options.Diagrams == DiagramMode.Off
+            || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
+            return null;
+
+        var diagrams = MermanRenderer.TryCreate();
+        if (diagrams == null && options.Diagrams == DiagramMode.On)
+            Console.Error.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
+
+        return diagrams;
     }
 
     private static void TrySetUtf8Output()
