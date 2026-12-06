@@ -14,6 +14,7 @@
 #
 # Env: REPO, PR, COMMENT, COMMENT_ID, MERGE_TOKEN (merges, so release workflows fire),
 #      BOT_TOKEN (comments/reactions), WAIT_MINUTES (default 40; macOS x64 runners can queue for a while),
+#      MERGE_ATTEMPTS / MERGE_RETRY_SECONDS (default 4 / 5; retries while the ruleset catches up),
 #      DRY_RUN=1 to print instead of comment/react/merge (reads still need GH_TOKEN or gh auth).
 set -euo pipefail
 
@@ -128,11 +129,28 @@ fi
 
 set_status success "Approved by the owner via /approve"
 
-# --match-head-commit: refuse if someone pushed while we were waiting on checks.
-if ! GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --squash \
-    --subject "$title (#$PR)" --body "$commit_body" --match-head-commit "$head"; then
+# The ruleset can take a few seconds to see the status just set, and refuses the merge until it
+# does. Retry only that refusal; anything else (head moved, token) fails straight away.
+MERGE_ATTEMPTS="${MERGE_ATTEMPTS:-4}" MERGE_RETRY_SECONDS="${MERGE_RETRY_SECONDS:-5}"
+merged=0
+for (( attempt = 1; attempt <= MERGE_ATTEMPTS; attempt++ )); do
+  # --match-head-commit: refuse if someone pushed while we were waiting on checks.
+  if out="$(GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR" --repo "$REPO" --squash \
+      --subject "$title (#$PR)" --body "$commit_body" --match-head-commit "$head" 2>&1)"; then
+    printf '%s\n' "$out"
+    merged=1
+    break
+  fi
+  printf '%s\n' "$out" >&2
+  grep -q 'base branch policy prohibits the merge' <<< "$out" || break
+  if (( attempt < MERGE_ATTEMPTS )); then
+    echo "Ruleset hasn't seen the approve status yet; retrying in ${MERGE_RETRY_SECONDS}s ($attempt/$MERGE_ATTEMPTS)."
+    sleep "$MERGE_RETRY_SECONDS"
+  fi
+done
+if (( ! merged )); then
   # Withdraw the status, or the merge button would open for this commit without /approve's body.
   set_status failure "Merge failed; comment /approve again" || true
-  refuse "\`gh pr merge\` failed (new commits pushed, branch out of date, or token lacks access). See the workflow log."
+  refuse "\`gh pr merge\` failed (new commits pushed, ruleset still blocking after $MERGE_ATTEMPTS tries, or token lacks access). See the workflow log."
 fi
 react rocket
