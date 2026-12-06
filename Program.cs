@@ -77,7 +77,10 @@ internal class Program
             return ExitError;
         }
 
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options), CreateDiagramRenderer(options));
+        // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
+        // for the pager, so writing them straight to stderr would leave them behind less.
+        var toolNotes = new StringWriter();
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes));
 
         void Render()
         {
@@ -102,11 +105,16 @@ internal class Program
             Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
             return ExitError;
         }
+        finally
+        {
+            Console.Out.Flush();
+            Console.Error.Write(toolNotes.ToString());
+        }
 
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options)
+    private static IImageRenderer? CreateImageRenderer(CliOptions options, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
@@ -114,23 +122,23 @@ internal class Program
             return null;
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var images = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
+        var images = ChafaImageRenderer.TryCreate(baseDirectory, notes);
         if (images == null && options.Images == ImageMode.On)
-            Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
+            notes.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
 
         return images;
     }
 
-    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options)
+    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
         if (options.Diagrams == DiagramMode.Off
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
 
-        var diagrams = MermanRenderer.TryCreate();
+        var diagrams = MermanRenderer.TryCreate(notes);
         if (diagrams == null && options.Diagrams == DiagramMode.On)
-            Console.Error.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
+            notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
     }
