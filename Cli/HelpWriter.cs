@@ -18,6 +18,7 @@ public static class HelpWriter
         AnsiConsole.MarkupLine("  --no-pager          Write directly to stdout instead of a pager");
         AnsiConsole.MarkupLine("  --images <when>     Render local images with chafa: auto, on, off (default: auto)");
         AnsiConsole.MarkupLine("  --diagrams <when>   Draw mermaid blocks with merman-cli: auto, on, off, graphics (default: auto)");
+        AnsiConsole.MarkupLine("                      graphics draws pictures in sixel or kitty terminals (experimental)");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Environment:[/]");
         AnsiConsole.MarkupLine("  MDTERM_PAGER, PAGER Pager command (default: less -R; none on Windows)");

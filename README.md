@@ -64,7 +64,13 @@ Images that sit on their own line are drawn in the terminal when [chafa](https:/
 
 ```` ```mermaid ```` blocks are drawn as text diagrams when [merman-cli](https://github.com/Latias94/merman) is on your `PATH` ([prebuilt releases](https://github.com/Latias94/merman/releases), or `cargo install merman-cli`). A diagram too wide for the terminal is drawn in a compact layout and, for a left-to-right flowchart, top-down; if it still doesn't fit, or merman can't render it, the source is shown. `--diagrams auto|on|off` works like `--images`.
 
-`--diagrams graphics` draws them as pictures instead (merman-cli renders a PNG, chafa draws it) when the terminal is known to show sixel or kitty graphics: Windows Terminal, WezTerm, foot, mlterm, kitty, Ghostty. Anywhere else, inside tmux or screen, or when either tool is missing, diagrams are drawn as text. Set `MDTERM_GRAPHICS=sixels`, `kitty` or `symbols` to choose the format yourself; symbols work in any terminal but are unreadable at typical widths. Sixel and kitty output can't pass through `less`, so a document drawn with them skips the pager.
+`--diagrams graphics` (**experimental**) draws them as pictures instead: merman-cli renders a PNG and chafa draws it, so both must be on your `PATH`. It works only where the terminal is known to show sixel or kitty graphics: Windows Terminal 1.22+, WezTerm, foot, mlterm, kitty, Ghostty. Anywhere else, inside tmux or screen, or when either tool is missing, diagrams are drawn as text. Set `MDTERM_GRAPHICS=sixels`, `kitty` or `symbols` to choose the format yourself; symbols work in any terminal but are unreadable at typical widths. Sixel and kitty output can't pass through `less`, so a document drawn with them skips the pager.
+
+| `--diagrams on` | `--diagrams graphics` (sixel, Windows Terminal) |
+|---|---|
+| ![mermaid flowchart drawn as text](docs/images/diagram-text.png) | ![mermaid flowchart drawn as a sixel picture](docs/images/diagram-sixel.png) |
+
+Tried `--diagrams graphics`? [Tell us how it went](https://github.com/fasterinnerlooper/mdterm/issues/new?template=diagram-graphics.yml), good or bad: which terminal, whether the picture appeared, and how readable it was.
 
 Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less` or `more`.
 

@@ -1,0 +1,45 @@
+name: "--diagrams graphics report"
+description: Tell us how mermaid diagrams drawn as pictures worked in your terminal, good or bad.
+title: "diagram graphics: <terminal> on <OS>"
+body:
+  - type: input
+    id: terminal
+    attributes:
+      label: Terminal and version
+      placeholder: Windows Terminal 1.25, WezTerm 20240203, iTerm2 3.5 …
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS, and multiplexer or SSH if any
+      placeholder: Windows 11 / macOS 15 / Ubuntu 24.04, tmux 3.4, over SSH …
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: mdterm, merman-cli and chafa versions
+      placeholder: "mdterm --version; merman-cli --version; chafa --version"
+  - type: dropdown
+    id: result
+    attributes:
+      label: What did you see?
+      options:
+        - A readable picture
+        - A picture, but hard to read
+        - Text diagram (graphics not detected)
+        - Blank space or garbage characters
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: override
+    attributes:
+      label: MDTERM_GRAPHICS, if you set it
+      placeholder: sixels / kitty / symbols / not set
+  - type: textarea
+    id: details
+    attributes:
+      label: Details and a screenshot
+      description: The diagram source helps if it's not private. Paste or drag a screenshot here.
