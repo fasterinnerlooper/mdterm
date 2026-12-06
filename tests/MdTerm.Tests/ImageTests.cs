@@ -147,22 +147,65 @@ public sealed class ImageTests : IDisposable
         Assert.Contains("[image: red]", output);
     }
 
-    [Theory]
-    [InlineData("Chafa version 1.18.2\n\nLoaders: PNG", "1.18.2")]
-    [InlineData("Chafa version 1.8.0", "1.8.0")]
-    [InlineData("chafa: unknown option", null)]
-    [InlineData(null, null)]
-    public void Chafa_ParseVersion(string? output, string? expected)
+    /// <summary>Stands in for chafa: records each call and answers from <c>respond</c>.</summary>
+    private sealed class FakeChafa(Func<string[], string?> respond)
     {
-        Assert.Equal(expected == null ? null : Version.Parse(expected), ChafaImageRenderer.ParseVersion(output));
+        public const string ToolPath = @"C:\tools\chafa.exe";
+
+        public List<(string[] Args, byte[]? Stdin)> Calls { get; } = [];
+
+        public ChafaImageRenderer Renderer(string baseDirectory, TextWriter? diagnostics = null) =>
+            new((args, stdin) =>
+            {
+                var list = args.ToArray();
+                Calls.Add((list, stdin));
+                return respond(list);
+            }, ToolPath, baseDirectory, diagnostics);
     }
 
     [Fact]
-    public void Chafa_VersionGate_RejectsUbuntu2204Build()
+    public void Chafa_IncompatibleBuild_WarnsOnceAndShowsPlaceholders()
     {
-        // Ubuntu 22.04 ships 1.8.0 (no --polite); 24.04 ships 1.14.0.
-        Assert.True(ChafaImageRenderer.ParseVersion("Chafa version 1.8.0") < ChafaImageRenderer.MinimumVersion);
-        Assert.True(ChafaImageRenderer.ParseVersion("Chafa version 1.14.0") >= ChafaImageRenderer.MinimumVersion);
+        WriteImage("a.png");
+        WriteImage("b.png");
+        var diagnostics = new StringWriter();
+        var chafa = new FakeChafa(args => args is ["--version"] ? "Chafa version 1.8.0" : null)
+            .Renderer(_dir, diagnostics);
+
+        Assert.Null(chafa.Render("a.png", 4, 2, ColorSystem.TrueColor));
+        Assert.Null(chafa.Render("b.png", 4, 2, ColorSystem.TrueColor));
+
+        var line = Assert.Single(diagnostics.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("chafa 1.8.0", line);
+        Assert.Contains(FakeChafa.ToolPath, line);
+        Assert.Contains("showing image placeholders", line);
+        Assert.Contains("winget install hpjansson.Chafa", line);
+    }
+
+    [Fact]
+    public void Chafa_ProbePasses_RendersWithoutVersionCall()
+    {
+        WriteImage("a.png");
+        var fake = new FakeChafa(_ => "pic");
+
+        Assert.Equal("pic", fake.Renderer(_dir).Render("a.png", 4, 2, ColorSystem.TrueColor));
+
+        Assert.Equal(2, fake.Calls.Count);
+        Assert.Equal(ChafaImageRenderer.ProbeImage, fake.Calls[0].Stdin);
+        Assert.Equal(ChafaImageRenderer.Arguments(4, 2, ColorSystem.TrueColor), fake.Calls[0].Args);
+        Assert.DoesNotContain(fake.Calls, c => c.Args.Contains("--version"));
+    }
+
+    [Fact]
+    public void Chafa_NoLocalImage_NeverProbes()
+    {
+        var fake = new FakeChafa(_ => "pic");
+        var chafa = fake.Renderer(_dir);
+
+        Assert.Null(chafa.Render("https://example.com/a.png", 4, 2, ColorSystem.TrueColor));
+        Assert.Null(chafa.Render("missing.png", 4, 2, ColorSystem.TrueColor));
+
+        Assert.Empty(fake.Calls);
     }
 
     [Theory]
