@@ -22,8 +22,8 @@ public sealed class DiagramTests
     }
 
     /// <summary>
-    /// Stands in for merman-cli: answers each render call from the source it was sent. The probe and
-    /// <c>--version</c> are answered separately and not recorded in <see cref="Args"/>.
+    /// Stands in for merman-cli: answers each render call from the source it was sent. The probe (the
+    /// first call) and <c>--version</c> are answered separately and not recorded in <see cref="Args"/>.
     /// </summary>
     private sealed class FakeMerman(Func<string, string?> respond)
     {
@@ -43,9 +43,12 @@ public sealed class DiagramTests
             if (list is ["--version"])
                 return VersionOutput;
 
+            // The renderer always probes before its first real call, so the first call is the probe.
+            // Matching on the source instead would swallow a test that renders the same text.
             var source = Encoding.UTF8.GetString(stdin!);
-            if (source == MermanRenderer.ProbeSource)
+            if (ProbeArgs.Count == 0)
             {
+                Assert.Equal(MermanRenderer.ProbeSource, source);
                 ProbeArgs.Add(list);
                 return ProbeOutput;
             }
