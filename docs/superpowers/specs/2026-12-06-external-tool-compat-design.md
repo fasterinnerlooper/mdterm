@@ -54,6 +54,9 @@ merman-cli gets nothing: every diagram silently falls back to source.
   chafa's hint lists `winget install hpjansson.Chafa`, `brew install chafa`, and notes distro packages
   may be old, matching the README.
 - Unknown version prints `(unknown version)`, as now.
+- Warnings (and the existing "not found on PATH" lines) are collected during rendering and written to
+  stderr after the output and the pager finish; rendering is buffered for the pager, so a direct write
+  would sit behind `less`. (Builder's call, added during planning.)
 - Per-call failures after a passing probe stay silent: for merman they are expected (`--ascii-overflow
   error` on wide diagrams, unsupported diagram types), and for chafa a corrupt image already shows its
   placeholder.
