@@ -64,7 +64,7 @@ Images that sit on their own line are drawn in the terminal when [chafa](https:/
 
 ```` ```mermaid ```` blocks are drawn as text diagrams when [merman-cli](https://github.com/Latias94/merman) is on your `PATH` ([prebuilt releases](https://github.com/Latias94/merman/releases), or `cargo install merman-cli`). A diagram too wide for the terminal is drawn in a compact layout and, for a left-to-right flowchart, top-down; if it still doesn't fit, or merman can't render it, the source is shown. `--diagrams auto|on|off` works like `--images`.
 
-Output longer than one screen goes through a pager (`less -R`, or `more` on Windows). Set `MDTERM_PAGER` or `PAGER` to choose another, or pass `--no-pager` to write straight to stdout. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less` or `more`.
+Output longer than one screen goes through a pager (`less -R`). Windows has no default pager; the terminal's scrollback serves instead. Set `MDTERM_PAGER` or `PAGER` to choose one, or pass `--no-pager` to write straight to stdout. A pager path containing spaces, such as Git for Windows' `C:\Program Files\Git\usr\bin\less.exe`, works with or without quotes. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less`.
 
 Markdown files are treated as untrusted: control characters (including escape sequences, raw or as `&#27;` entities) are replaced with U+FFFD before rendering, and only `http`, `https` and `mailto` links become terminal hyperlinks.
 

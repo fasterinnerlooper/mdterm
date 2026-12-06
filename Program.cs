@@ -298,54 +298,6 @@ internal class Program
         return lines < height;
     }
 
-    /// <summary>
-    /// MDTERM_PAGER, then PAGER, then the platform default. An empty value (or "cat") disables paging.
-    /// </summary>
-    private static (string? Pager, string Args) ResolvePager()
-    {
-        var configured = Environment.GetEnvironmentVariable("MDTERM_PAGER")
-                         ?? Environment.GetEnvironmentVariable("PAGER");
-
-        // No default pager on Windows: more.com mangles UTF-8 (lines of box-drawing characters
-        // disappear), and less isn't installed by default. The terminal's scrollback works instead.
-        if (configured == null)
-            return OperatingSystem.IsWindows() ? (null, "") : ("less", "");
-
-        configured = configured.Trim();
-        if (configured.Length == 0 || configured == "cat")
-            return (null, "");
-
-        return SplitPagerCommand(configured, File.Exists);
-    }
-
-    /// <summary>
-    /// Splits a pager command line into program and arguments. Handles a quoted program path
-    /// ("C:\Program Files\...\less.exe" -R) and an unquoted one containing spaces, which is
-    /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
-    /// </summary>
-    internal static (string Pager, string Args) SplitPagerCommand(string command, Func<string, bool> fileExists)
-    {
-        if (command[0] == '"')
-        {
-            var close = command.IndexOf('"', 1);
-            if (close > 0)
-                return (command[1..close], command[(close + 1)..].Trim());
-        }
-
-        // Longest prefix, ending at a space, that names an existing file.
-        for (var end = command.Length; end > 0; end = command.LastIndexOf(' ', end - 1))
-        {
-            var candidate = command[..end];
-            if (fileExists(candidate) || fileExists(candidate + ".exe"))
-                return (candidate, command[end..].Trim());
-        }
-
-        var split = command.IndexOf(' ');
-        return split < 0
-            ? (command, "")
-            : (command[..split], command[(split + 1)..].TrimStart());
-    }
-
     private static void RenderTableOfContents(IReadOnlyList<TocEntry> toc)
     {
         // A single heading (or none) isn't worth a table of contents.

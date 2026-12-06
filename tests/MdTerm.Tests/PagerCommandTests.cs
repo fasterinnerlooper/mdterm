@@ -1,3 +1,5 @@
+using MdTerm.Cli;
+
 namespace MdTerm.Tests;
 
 public class PagerCommandTests
@@ -9,7 +11,7 @@ public class PagerCommandTests
     [Fact]
     public void UnquotedPathWithSpaces_IsKeptWhole()
     {
-        var (pager, args) = Program.SplitPagerCommand(Less, OnlyLess);
+        var (pager, args) = PagerResolver.SplitPagerCommand(Less, OnlyLess);
 
         Assert.Equal(Less, pager);
         Assert.Equal("", args);
@@ -18,7 +20,7 @@ public class PagerCommandTests
     [Fact]
     public void UnquotedPathWithSpaces_SplitsTrailingArgs()
     {
-        var (pager, args) = Program.SplitPagerCommand(Less + " -R -S", OnlyLess);
+        var (pager, args) = PagerResolver.SplitPagerCommand(Less + " -R -S", OnlyLess);
 
         Assert.Equal(Less, pager);
         Assert.Equal("-R -S", args);
@@ -27,7 +29,7 @@ public class PagerCommandTests
     [Fact]
     public void QuotedPath_SplitsAtClosingQuote()
     {
-        var (pager, args) = Program.SplitPagerCommand($"\"{Less}\" -R", _ => false);
+        var (pager, args) = PagerResolver.SplitPagerCommand($"\"{Less}\" -R", _ => false);
 
         Assert.Equal(Less, pager);
         Assert.Equal("-R", args);
@@ -36,7 +38,7 @@ public class PagerCommandTests
     [Fact]
     public void BareCommand_SplitsAtFirstSpace()
     {
-        var (pager, args) = Program.SplitPagerCommand("less -R", _ => false);
+        var (pager, args) = PagerResolver.SplitPagerCommand("less -R", _ => false);
 
         Assert.Equal("less", pager);
         Assert.Equal("-R", args);
