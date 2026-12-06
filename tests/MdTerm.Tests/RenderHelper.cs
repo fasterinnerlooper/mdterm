@@ -11,7 +11,8 @@ namespace MdTerm.Tests;
 internal static class RenderHelper
 {
     /// <param name="ansi">Emit ANSI styling and OSC 8 hyperlinks, as a real terminal would get.</param>
-    public static async Task<string> RenderAsync(string markdown, IImageRenderer? images = null, bool ansi = false, IDiagramRenderer? diagrams = null)
+    public static async Task<string> RenderAsync(string markdown, IImageRenderer? images = null, bool ansi = false, IDiagramRenderer? diagrams = null,
+        IDiagramPictureRenderer? pictures = null)
     {
         var parsed = await new HtmlMarkdownParser().ParseAsync(markdown);
         var console = new TestConsole().Width(200);
@@ -24,7 +25,7 @@ internal static class RenderHelper
         AnsiConsole.Console = console;
         try
         {
-            RendererFactory.Create(RenderMode.Ascii, images, diagrams).RenderBody(parsed.Document);
+            RendererFactory.Create(RenderMode.Ascii, images, diagrams, pictures).RenderBody(parsed.Document);
         }
         finally
         {

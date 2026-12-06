@@ -100,7 +100,7 @@ public sealed class CommandLineParser
         if (Enum.TryParse<DiagramMode>(value, ignoreCase: true, out var diagrams) && Enum.IsDefined(diagrams))
             return diagrams;
 
-        errors.Add($"Unknown diagrams value: {value} (expected auto, on or off)");
+        errors.Add($"Unknown diagrams value: {value} (expected auto, on, off or graphics)");
         return DiagramMode.Auto;
     }
 }
