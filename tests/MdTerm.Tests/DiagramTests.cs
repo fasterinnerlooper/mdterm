@@ -103,7 +103,7 @@ public sealed class DiagramTests
     [Fact]
     public void Merman_TooWideHorizontalFlowchart_RetriesTopDown()
     {
-        var merman = new FakeMerman(source => source.StartsWith("flowchart TD") ? "vertical" : null);
+        var merman = new FakeMerman(source => source.StartsWith("flowchart TD", StringComparison.Ordinal) ? "vertical" : null);
 
         Assert.Equal("vertical", merman.Renderer.Render("mermaid", "flowchart LR\nA-->B", 40, unicode: true));
         Assert.Equal(["flowchart LR\nA-->B", "flowchart TD\nA-->B"], merman.Sources);
