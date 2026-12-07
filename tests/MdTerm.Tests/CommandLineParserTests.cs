@@ -65,4 +65,29 @@ public class CommandLineParserTests
         Assert.Contains(new CommandLineParser().Parse(["--images=always", "a.md"]).Errors, e => e.Contains("always"));
         Assert.Contains(new CommandLineParser().Parse(["--images"]).Errors, e => e.Contains("--images"));
     }
+
+    [Fact]
+    public void Parse_Dash_ReadsStdin()
+    {
+        var options = new CommandLineParser().Parse(["-"]);
+
+        Assert.True(options.ReadStdin);
+        Assert.Null(options.FilePath);
+        Assert.Empty(options.Errors);
+    }
+
+    [Fact]
+    public void Parse_File_DoesNotReadStdin()
+    {
+        Assert.False(new CommandLineParser().Parse(["a.md"]).ReadStdin);
+    }
+
+    [Theory]
+    [InlineData("-", "a.md")]
+    [InlineData("a.md", "-")]
+    [InlineData("-", "-")]
+    public void Parse_DashWithAnotherInput_ReportsError(string first, string second)
+    {
+        Assert.Contains(new CommandLineParser().Parse([first, second]).Errors, e => e.Contains("Only one"));
+    }
 }

@@ -8,7 +8,8 @@ public static class HelpWriter
     {
         AnsiConsole.MarkupLine("[bold]mdterm[/] - Markdown terminal renderer");
         AnsiConsole.WriteLine();
-        AnsiConsole.MarkupLine("[bold]Usage:[/] mdterm [[options]] <file>");
+        AnsiConsole.MarkupLine("[bold]Usage:[/] mdterm [[options]] [[<file> | -]]");
+        AnsiConsole.MarkupLine("       Reads stdin when <file> is - or omitted with stdin piped in.");
         AnsiConsole.WriteLine();
         AnsiConsole.MarkupLine("[bold]Options:[/]");
         AnsiConsole.MarkupLine("  --help, -h          Show this help");
@@ -26,6 +27,7 @@ public static class HelpWriter
         AnsiConsole.MarkupLine("[bold]Examples:[/]");
         AnsiConsole.MarkupLine("  mdterm document.md");
         AnsiConsole.MarkupLine("  mdterm --mode ascii document.md");
+        AnsiConsole.MarkupLine("  git show main:README.md | mdterm");
     }
 
     public static void ShowVersion(Type programType)

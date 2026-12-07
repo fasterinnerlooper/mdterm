@@ -51,19 +51,34 @@ internal class Program
             return ExitOk;
         }
 
-        if (options.FilePath == null)
+        string markdown;
+        string displayName;
+        // Relative image paths resolve against the document's folder; piped input has none, so the
+        // current directory stands in.
+        string baseDirectory;
+        if (DocumentInput.UsesStdin(options, Console.IsInputRedirected))
+        {
+            await using var stdin = Console.OpenStandardInput();
+            markdown = await DocumentInput.ReadAsync(stdin);
+            displayName = DocumentInput.StdinDisplayName;
+            baseDirectory = Directory.GetCurrentDirectory();
+        }
+        else if (options.FilePath == null)
         {
             HelpWriter.ShowHelp();
             return ExitUsage;
         }
-
-        if (!File.Exists(options.FilePath))
+        else if (!File.Exists(options.FilePath))
         {
             Console.Error.WriteLine($"mdterm: file not found: {options.FilePath}");
             return ExitError;
         }
-
-        var markdown = await File.ReadAllTextAsync(options.FilePath);
+        else
+        {
+            markdown = await File.ReadAllTextAsync(options.FilePath);
+            displayName = options.FilePath;
+            baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath))!;
+        }
 
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         ParsedDocument parsed;
@@ -73,11 +88,11 @@ internal class Program
         }
         catch (MarkdownParseException ex)
         {
-            Console.Error.WriteLine($"mdterm: cannot render {options.FilePath}: {ex.Message}");
+            Console.Error.WriteLine($"mdterm: cannot render {displayName}: {ex.Message}");
             return ExitError;
         }
 
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options), CreateDiagramRenderer(options));
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, baseDirectory), CreateDiagramRenderer(options));
 
         void Render()
         {
@@ -98,7 +113,7 @@ internal class Program
             // already accepted it. Say so in one line; MDTERM_DEBUG=1 lets the stack trace through.
             Console.Out.Flush();
             Console.Error.WriteLine();
-            Console.Error.WriteLine($"mdterm: internal error while rendering {options.FilePath}: {ex.Message}");
+            Console.Error.WriteLine($"mdterm: internal error while rendering {displayName}: {ex.Message}");
             Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
             return ExitError;
         }
@@ -106,14 +121,13 @@ internal class Program
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options)
+    private static IImageRenderer? CreateImageRenderer(CliOptions options, string baseDirectory)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
             || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
             return null;
 
-        var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
         var images = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
         if (images == null && options.Images == ImageMode.On)
             Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
