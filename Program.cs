@@ -134,7 +134,11 @@ internal class Program
         var chafa = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
 
         if (protocol != ImageProtocol.None)
-            return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows), chafa);
+        {
+            var cell = TerminalCellSize.Resolve(
+                protocol, ImageProtocolDetector.IsWindowsTerminal(Environment.GetEnvironmentVariable), TerminalCellSize.Query());
+            return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows, cell), chafa);
+        }
 
         if (chafa == null && options.Images == ImageMode.On)
             Console.Error.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");

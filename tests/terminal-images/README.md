@@ -18,8 +18,9 @@ decoders: Kitty chunks and pixels, iTerm2 file bytes, Sixel through libsixel's `
 
 `check.py` finds each solid-colour picture in the screenshot and fails when it isn't drawn, starts off
 column 2, spills out of the cell block mdterm reserved, has text inside that block, has no caption on
-the row right under it, or when anything is drawn past column 50 (escape junk). The cell size comes
-from the terminal's own `CSI 16 t` reply.
+the row right under it, or when anything is drawn past column 50 (escape junk). The screenshot is
+measured in the cell size from the terminal's own `CSI 16 t` reply; the expected block uses the cell
+mdterm sized for, from the same `TIOCGWINSZ` pixel counts mdterm reads.
 
 ## Run it locally
 

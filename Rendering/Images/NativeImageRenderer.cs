@@ -18,9 +18,11 @@ public sealed class NativeImageRenderer : IImageRenderer
     private readonly string _baseDirectory;
     private readonly IImageRenderer? _fallback;
     private readonly Func<int?> _terminalRows;
+    private readonly CellSize _cell;
 
     /// <param name="terminalRows">Current terminal height, or null when unknown.</param>
-    public NativeImageRenderer(ImageProtocol protocol, string baseDirectory, IImageRenderer? fallback, Func<int?> terminalRows)
+    /// <param name="cell">The terminal's cell size; see <see cref="TerminalCellSize"/>.</param>
+    public NativeImageRenderer(ImageProtocol protocol, string baseDirectory, IImageRenderer? fallback, Func<int?> terminalRows, CellSize? cell = null)
     {
         if (protocol == ImageProtocol.None)
             throw new ArgumentOutOfRangeException(nameof(protocol));
@@ -28,6 +30,7 @@ public sealed class NativeImageRenderer : IImageRenderer
         _baseDirectory = baseDirectory;
         _fallback = fallback;
         _terminalRows = terminalRows;
+        _cell = cell ?? CellSize.Default;
     }
 
     /// <summary>True once any image went out as a graphics sequence, which a pager can't show.</summary>
@@ -70,7 +73,7 @@ public sealed class NativeImageRenderer : IImageRenderer
         if (info is not { Width: > 0, Height: > 0 } size || (long)size.Width * size.Height > MaxPixels)
             return null;
 
-        var fit = ImageGeometry.Fit(size.Width, size.Height, maxColumns, maxRows);
+        var fit = ImageGeometry.Fit(size.Width, size.Height, maxColumns, maxRows, _cell);
         var text = _protocol switch
         {
             // PNG, JPEG and GIF go through untouched; iTerm2 and WezTerm decode them natively.

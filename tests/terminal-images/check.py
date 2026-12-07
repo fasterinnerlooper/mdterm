@@ -20,8 +20,8 @@ INDENT = 2
 TEXT_LIMIT_COLS = 50
 EDGE_COLS = 2
 
-# mdterm's own sizing (ImageGeometry.Fit, ImageParagraphRenderer.MaxRows, NativeImageRenderer).
-CELL_W, CELL_H, MAX_ROWS = 10, 20, 24
+# mdterm's own sizing (ImageGeometry.Fit, TerminalCellSize, ImageParagraphRenderer.MaxRows).
+DEFAULT_CELL, SIXEL_FALLBACK_CELL, MAX_ROWS = (10, 20), (8, 16), 24
 PICTURES = {
     "magenta": ((200, 100), lambda r, g, b: r > 180 and g < 90 and b > 180),
     "cyan": ((300, 120), lambda r, g, b: r < 90 and g > 180 and b > 180),
@@ -30,13 +30,24 @@ PICTURES = {
 ON_SCREEN = {"short": ["magenta", "cyan"], "scroll": ["cyan"], "tall": ["green"]}
 
 
-def fit(width, height, max_cols, max_rows):
-    scale = min(1.0, max_cols * CELL_W / width, max_rows * CELL_H / height)
+def mdterm_cell(env):
+    """The cell mdterm sizes for: TIOCGWINSZ pixels over cells, else its fallbacks (no WT here)."""
+    rows, cols, xp, yp = (int(v) for v in (env.get("winsize") or "0 0 0 0").split())
+    if rows and cols and xp // cols and yp // rows:
+        return xp // cols, yp // rows
+    return SIXEL_FALLBACK_CELL if env.get("MDTERM_IMAGE_PROTOCOL") == "sixel" else DEFAULT_CELL
+
+
+def fit(width, height, max_cols, max_rows, cell):
+    cell_w, cell_h = cell
+    scale = min(1.0, max_cols * cell_w / width, max_rows * cell_h / height)
     pw, ph = max(1, round(width * scale)), max(1, round(height * scale))
-    return min(max_cols, -(-pw // CELL_W)), min(max_rows, -(-ph // CELL_H)), pw, ph
+    return min(max_cols, -(-pw // cell_w)), min(max_rows, -(-ph // cell_h)), pw, ph
 
 
 def main(prefix, fixture):
+    env = dict(l.rstrip("\n").split("=", 1) for l in open(prefix + ".env") if "=" in l)
+    sized_for = mdterm_cell(env)
     img = Image.open(prefix + ".png").convert("RGB")
     px = img.load()
     w, h = img.size
@@ -91,7 +102,7 @@ def main(prefix, fixture):
     ok = True
     for name in ON_SCREEN[fixture]:
         (sw, sh), _ = PICTURES[name]
-        cols, rows, pw, ph = fit(sw, sh, COLS - INDENT, min(MAX_ROWS, ROWS - 1))
+        cols, rows, pw, ph = fit(sw, sh, COLS - INDENT, min(MAX_ROWS, ROWS - 1), sized_for)
         r = {"picture": name, "reserved_cells": [cols, rows], "pixels_sent": [pw, ph]}
         b = found.get(name)
         if not b or b[4] < 50:
@@ -134,8 +145,7 @@ def main(prefix, fixture):
         results.append({"picture": None, "problems": [f"text past column {TEXT_LIMIT_COLS} on rows {sorted(set(junk))}"]})
     img.save(prefix + ".annotated.png")
 
-    env = dict(l.rstrip("\n").split("=", 1) for l in open(prefix + ".env") if "=" in l)
-    summary = {"cell_px": [cw, ch], "cell_source": cell_source, "env": env,
+    summary = {"cell_px": [cw, ch], "cell_source": cell_source, "mdterm_cell": list(sized_for), "env": env,
                "text_rows": [i for i, t in enumerate(text_rows) if t], "pictures": results, "ok": ok}
     json.dump(summary, open(prefix + ".json", "w"), indent=2)
 

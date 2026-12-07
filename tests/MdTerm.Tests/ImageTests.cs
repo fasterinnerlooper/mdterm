@@ -603,4 +603,64 @@ public sealed class ImageTests : IDisposable
         // Scroll room for 3 rows, climb back, draw with cursor saved, return below the block.
         Assert.Contains("\n\n\n\u001b[3A  \u001b7<IMG>\u001b8\u001b[3B\r  ↑ red", output.Replace("\r\n", "\n"));
     }
+
+    // ---- Cell size ----
+
+    [Fact]
+    public void Fit_UsesGivenCellSize()
+    {
+        // 9x18 cells: a 180x90 image is 20x5 cells, drawn at its own pixel size.
+        var fit = ImageGeometry.Fit(180, 90, 80, 24, new CellSize(9, 18));
+
+        Assert.Equal(new ImageFit(20, 5, 180, 90), fit);
+    }
+
+    [Fact]
+    public void Fit_SmallerCells_NeverOverflowBlock()
+    {
+        foreach (var cell in new[] { new CellSize(7, 14), new CellSize(9, 17), new CellSize(12, 24) })
+        {
+            var fit = ImageGeometry.Fit(1000, 700, 78, 24, cell);
+
+            Assert.True(fit.PixelWidth <= fit.Columns * cell.Width, $"{cell}: {fit}");
+            Assert.True(fit.PixelHeight <= fit.Rows * cell.Height, $"{cell}: {fit}");
+        }
+    }
+
+    [Theory]
+    // The tty reports the window in pixels: cells are its share of each.
+    [InlineData(ImageProtocol.Sixel, false, 100, 30, 900, 510, 9, 17)]
+    [InlineData(ImageProtocol.Kitty, false, 80, 24, 880, 528, 11, 22)]
+    // Windows Terminal draws Sixel on a virtual 10x20 cell whatever its font.
+    [InlineData(ImageProtocol.Sixel, true, 100, 30, 900, 510, 10, 20)]
+    // No pixel size (ConPTY, a plain pty): Sixel errs small so it can't spill, others keep 10x20.
+    [InlineData(ImageProtocol.Sixel, false, 100, 30, 0, 0, 8, 16)]
+    [InlineData(ImageProtocol.ITerm, false, 100, 30, 0, 0, 10, 20)]
+    [InlineData(ImageProtocol.Sixel, false, 0, 0, 900, 510, 8, 16)]
+    public void CellSize_Resolve(ImageProtocol protocol, bool windowsTerminal, int cols, int rows, int xPixels, int yPixels, int width, int height)
+    {
+        var size = TerminalCellSize.Resolve(protocol, windowsTerminal, new TerminalWindow(cols, rows, xPixels, yPixels));
+
+        Assert.Equal(new CellSize(width, height), size);
+    }
+
+    [Fact]
+    public void CellSize_NoWindow_FallsBack()
+    {
+        Assert.Equal(new CellSize(8, 16), TerminalCellSize.Resolve(ImageProtocol.Sixel, false, null));
+        Assert.Equal(CellSize.Default, TerminalCellSize.Resolve(ImageProtocol.Kitty, false, null));
+    }
+
+    [Fact]
+    public void Native_Sixel_DrawsAtTerminalCellSize()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "wide.png"), TallPng(width: 200, height: 100));
+        var native = new NativeImageRenderer(ImageProtocol.Sixel, _dir, null, () => null, new CellSize(8, 16));
+
+        var picture = native.Render("wide.png", 80, 24, ColorSystem.TrueColor);
+
+        // 200x100 px on 8x16 cells: 25 columns, 7 rows (100/16 rounded up).
+        Assert.StartsWith("\u001bP0;1;0q\"1;1;200;100", picture?.Text);
+        Assert.Equal(7, picture?.ReservedRows);
+    }
 }

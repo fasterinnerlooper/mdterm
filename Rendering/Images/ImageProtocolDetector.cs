@@ -49,9 +49,13 @@ public static class ImageProtocolDetector
             return ImageProtocol.ITerm;
 
         // Checked last: WT_SESSION is inherited by any terminal launched from Windows Terminal.
-        if (!string.IsNullOrEmpty(env("WT_SESSION")) && program.Length == 0)
+        if (IsWindowsTerminal(env))
             return ImageProtocol.Sixel;
 
         return ImageProtocol.None;
     }
+
+    /// <summary>Windows Terminal itself, not another terminal started from it.</summary>
+    public static bool IsWindowsTerminal(Func<string, string?> env)
+        => !string.IsNullOrEmpty(env("WT_SESSION")) && string.IsNullOrEmpty(env("TERM_PROGRAM"));
 }
