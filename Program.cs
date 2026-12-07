@@ -224,23 +224,8 @@ internal class Program
                 UseShellExecute = false
             };
 
-            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
-                && Environment.GetEnvironmentVariable("LESS") == null)
-            {
-                // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-                if (Environment.GetEnvironmentVariable("LESS") == null)
-                    psi.Environment["LESS"] = "-R";
-
-                // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less
-                // treats input as a single-byte charset and box-drawing characters come out as
-                // mojibake like "ÔöÇ". Respect an explicit charset setting.
-                if (Environment.GetEnvironmentVariable("LESSCHARSET") == null
-                    && Environment.GetEnvironmentVariable("LESSCHARDEF") == null)
-                {
-                    psi.Environment["LESSCHARSET"] = "utf-8";
-                }
-            }
+            foreach (var (key, value) in PagerResolver.PagerEnvironment(pager.FileName, Environment.GetEnvironmentVariable))
+                psi.Environment[key] = value;
 
             // If configured anyway, Windows' more.com decodes piped input with the console *input* code page (OEM, e.g.
             // 850), so UTF-8 box-drawing characters come out as "ÔöÇ". Switch it to UTF-8 while the

@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing.
 
+Before proposing a feature, check the scope line at the top of the [README](README.md): mdterm renders and exits, so interactive features (navigation, search, link following, a built-in pager) won't be accepted.
+
 ## Development requirements
 
 - .NET SDK 9.0
