@@ -33,7 +33,7 @@ Render Markdown files as styled terminal output.
 
 ### Download a release
 
-Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest).
+Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest). Archives exist for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `linux-musl-arm64`, `osx-x64` and `osx-arm64`. The `linux-musl-*` builds are for Alpine and other musl distributions and need `apk add libstdc++ libgcc icu-libs`.
 
 ### Package manager commands
 
