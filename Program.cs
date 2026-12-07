@@ -77,20 +77,32 @@ internal class Program
             return ExitError;
         }
 
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options), CreateDiagramRenderer(options));
+        var (images, textImages) = CreateImageRenderers(options);
+        var diagrams = CreateDiagramRenderer(options);
+        var renderer = RendererFactory.Create(options.Mode, images, diagrams);
 
-        void Render()
+        void Render(IDocumentRenderer documentRenderer)
         {
             RenderTableOfContents(parsed.TableOfContents);
-            renderer.RenderBody(parsed.Document);
+            documentRenderer.RenderBody(parsed.Document);
         }
 
         try
         {
             if (options.NoPager || Console.IsOutputRedirected)
-                Render();
+            {
+                Render(renderer);
+            }
             else
-                WriteWithPager(Render);
+            {
+                // A pager shows graphics sequences as junk (less -R passes colours and OSC 8 only),
+                // so paged output is rendered again with chafa or placeholders.
+                WriteWithPager(
+                    Capture(() => Render(renderer)),
+                    () => images is NativeImageRenderer { DrewNative: true }
+                        ? Capture(() => Render(RendererFactory.Create(options.Mode, textImages, diagrams)))
+                        : null);
+            }
         }
         catch (Exception ex) when (Environment.GetEnvironmentVariable("MDTERM_DEBUG") is not { Length: > 0 })
         {
@@ -106,19 +118,42 @@ internal class Program
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options)
+    /// <returns>
+    /// The renderer to use, and the text-only one (chafa, or null for placeholders) that stands in
+    /// for it when output goes through a pager.
+    /// </returns>
+    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
             || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
-            return null;
+            return (null, null);
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var images = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
-        if (images == null && options.Images == ImageMode.On)
-            Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
+        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, Console.Error);
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
 
-        return images;
+        if (protocol != ImageProtocol.None)
+            return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows), chafa);
+
+        if (chafa == null && options.Images == ImageMode.On)
+            Console.Error.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");
+
+        return (chafa, chafa);
+    }
+
+    private static int? TerminalRows()
+    {
+        if (Console.IsOutputRedirected)
+            return null;
+        try
+        {
+            return Console.WindowHeight > 0 ? Console.WindowHeight : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options)
@@ -176,9 +211,8 @@ internal class Program
         }
     }
 
-    private static void WriteWithPager(Action renderAction)
+    private static string Capture(Action renderAction)
     {
-        // Capture Console output while rendering
         var originalOut = Console.Out;
         var sw = new StringWriter();
         Console.SetOut(sw);
@@ -191,7 +225,13 @@ internal class Program
             Console.SetOut(originalOut);
         }
 
-        var content = sw.ToString();
+        return sw.ToString();
+    }
+
+    /// <param name="content">The rendered document, for the terminal.</param>
+    /// <param name="forPager">Renders it again for a pager, or returns null when <paramref name="content"/> will do.</param>
+    private static void WriteWithPager(string content, Func<string?> forPager)
+    {
         if (string.IsNullOrEmpty(content))
             return;
 
@@ -209,6 +249,8 @@ internal class Program
             Console.Write(content);
             return;
         }
+
+        content = forPager() ?? content;
 
         try
         {

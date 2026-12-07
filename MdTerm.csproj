@@ -25,6 +25,7 @@
     <PackageReference Include="AngleSharp" Version="1.11.0" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
   </ItemGroup>
 
   <ItemGroup>

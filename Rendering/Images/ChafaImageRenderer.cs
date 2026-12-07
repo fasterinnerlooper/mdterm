@@ -42,7 +42,7 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
         return chafa == null ? null : new ChafaImageRenderer(chafa, baseDirectory, diagnostics);
     }
 
-    public string? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
+    public ImagePicture? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
     {
         var path = ImageSource.ResolveLocalPath(source, _baseDirectory);
         if (path == null || maxColumns < 1 || maxRows < 1 || !_usable.Value)
@@ -67,7 +67,7 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
             ["--format=symbols", "--polite=on", "--animate=off", "-c", ColorMode(colors),
              "-s", $"{maxColumns}x{maxRows}", "-"],
             bytes);
-        return string.IsNullOrEmpty(output) ? null : output;
+        return string.IsNullOrEmpty(output) ? null : new ImagePicture(output);
     }
 
     /// <summary>
