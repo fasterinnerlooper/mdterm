@@ -60,6 +60,12 @@ internal class Program
         {
             await using var stdin = Console.OpenStandardInput();
             markdown = await DocumentInput.ReadAsync(stdin);
+            // Cheap test first: the ancestor walk only runs when the input has a '?' at all.
+            if (markdown.Contains('?')
+                && PowerShellPipeHint.ShouldWarn(
+                    PowerShellPipeHint.FindLauncher(Process.GetCurrentProcess().ProcessName, PowerShellPipeHint.AncestorNames()),
+                    markdown))
+                Console.Error.WriteLine(PowerShellPipeHint.Message);
             displayName = DocumentInput.StdinDisplayName;
             baseDirectory = Directory.GetCurrentDirectory();
         }
