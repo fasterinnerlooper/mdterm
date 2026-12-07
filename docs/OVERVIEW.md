@@ -135,6 +135,7 @@ main ──► build.yml: build + test on 4 RIDs
         Release PR merged → release-please tags vX.Y.Z + creates GitHub Release
             ▼
         resolve → build (4 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur
+        resolve → nuget (dotnet pack, independent of the build)
 ```
 
 ### Workflows
@@ -176,6 +177,7 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
 | Snap Store | `snapcore/action-build` + `action-publish`, `stable` | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
 | AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 tarball |
+| NuGet (.NET tool) | `dotnet pack` + `dotnet nuget push --skip-duplicate`, needs only `resolve` | `NUGET_API_KEY` | Framework-dependent global tool `mdterm` (`PackAsTool` in `MdTerm.csproj`); version is `<Version>`, which release-please bumps |
 | Homebrew | — | — | Rendered only. Not published: no `homebrew-tap` repo exists |
 
 ### Packaging templates
@@ -199,7 +201,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `NUGET_API_KEY` (nuget.org key scoped to push `mdterm`), `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
