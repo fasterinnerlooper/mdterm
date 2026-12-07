@@ -116,8 +116,10 @@ jobs:
         with:
           dotnet-version: "9.0.x"
 
+      # Trimmed: archives drop from ~32 MB to ~7.5 MB. Flags match build.yml's
+      # publish check, which fails a PR on any trim warning before it gets here.
       - name: Publish
-        run: dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:Version=${{ needs.resolve.outputs.version }} -o ./publish
+        run: dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -p:Version=${{ needs.resolve.outputs.version }} -o ./publish
 
       # Windows signing via SignPath Foundation (see packaging/signpath/).
       # Skipped until SIGNPATH_API_TOKEN is set; once set, a failed or
