@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using System.Text;
 
 namespace MdTerm.Cli;
 
@@ -20,9 +21,14 @@ public static class PowerShellPipeHint
     // merely started the terminal session doesn't count.
     private const int MaxDepth = 3;
 
-    /// <summary>Only when input was lost can the hint help; a real '?' is indistinguishable, so it warns too.</summary>
+    /// <summary>
+    /// An ASCII pipe leaves only ASCII, so any other character proves $OutputEncoding is already fixed.
+    /// A pure-ASCII document with a real '?' is indistinguishable from a mangled one, so it warns too.
+    /// </summary>
     public static bool ShouldWarn(string? launcher, string input) =>
-        string.Equals(launcher, "powershell", StringComparison.OrdinalIgnoreCase) && input.Contains('?');
+        string.Equals(launcher, "powershell", StringComparison.OrdinalIgnoreCase)
+        && input.Contains('?')
+        && Ascii.IsValid(input);
 
     /// <summary>
     /// The nearest ancestor that isn't another mdterm: Scoop and Chocolatey put a shim named

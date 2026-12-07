@@ -8,6 +8,7 @@ public class PowerShellPipeHintTests
     [InlineData("powershell", "Caf? ?", true)]
     [InlineData("PowerShell", "what?", true)]   // a real '?' still warns: the hint can't tell them apart
     [InlineData("powershell", "Café ─", false)] // nothing was lost
+    [InlineData("powershell", "Café, really?", false)] // non-ASCII arrived, so $OutputEncoding is already fixed
     [InlineData("pwsh", "Caf? ?", false)]       // PowerShell 7 pipes UTF-8
     [InlineData("cmd", "Caf? ?", false)]        // cmd.exe passes bytes through
     [InlineData(null, "Caf? ?", false)]         // launcher unknown
