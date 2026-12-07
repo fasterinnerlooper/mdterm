@@ -134,7 +134,7 @@ main ──► build.yml: build + test on 4 RIDs
             ▼
         Release PR merged → release-please tags vX.Y.Z + creates GitHub Release
             ▼
-        resolve → build (4 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur
+        resolve → build (4 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur | homebrew
 ```
 
 ### Workflows
@@ -176,7 +176,7 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
 | Snap Store | `snapcore/action-build` + `action-publish`, `stable` | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
 | AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 tarball |
-| Homebrew | — | — | Rendered only. Not published: no `homebrew-tap` repo exists |
+| Homebrew | Clone `fasterinnerlooper/homebrew-tap`, copy `Formula/mdterm.rb`, push | `HOMEBREW_TAP_DEPLOY_KEY` | Source formula; builds with `dotnet@9` at install time. Skipped until the tap repo and its deploy key exist |
 
 ### Packaging templates
 
@@ -199,7 +199,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`), `HOMEBREW_TAP_DEPLOY_KEY` (not yet created). Defined but unreferenced: `HOMEBREW_TAP_TOKEN` (superseded by the deploy key), `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
@@ -222,4 +222,4 @@ Verified 2026-12-01.
 2. **Package managers are behind.** `v1.3.4`–`v1.3.6` were cut by the old auto-tag flow, whose publish job failed, so no channel received them. The first release-please release (`1.3.7`, Release PR #66) is the first end-to-end run of the new pipeline.
 3. **Winget package doesn't exist yet.** The first submission to `microsoft/winget-pkgs` is manual.
 4. **The Release PR changelog lists #64 twice.** #64 was merge-committed rather than squashed, so release-please counted both the branch commit and the merge. Edit the Release PR body if you want it clean; it won't recur under squash-only.
-5. Homebrew is still unpublished, and Snap still has no credentials.
+5. Homebrew publishing is wired up but skipped until `fasterinnerlooper/homebrew-tap` and `HOMEBREW_TAP_DEPLOY_KEY` exist, and Snap still has no credentials.
