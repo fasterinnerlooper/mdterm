@@ -103,6 +103,20 @@ jobs:
           - os: macos-latest
             runtime: osx-arm64
             artifact: mdterm-osx-arm64
+          - os: windows-11-arm
+            runtime: win-arm64
+            artifact: mdterm-win-arm64
+          - os: ubuntu-24.04-arm
+            runtime: linux-arm64
+            artifact: mdterm-linux-arm64
+          # No musl runner: publish from glibc Linux of the same architecture.
+          # build.yml builds and tests these RIDs inside Alpine.
+          - os: ubuntu-latest
+            runtime: linux-musl-x64
+            artifact: mdterm-linux-musl-x64
+          - os: ubuntu-24.04-arm
+            runtime: linux-musl-arm64
+            artifact: mdterm-linux-musl-arm64
 
     runs-on: ${{ matrix.os }}
 
@@ -195,9 +209,11 @@ jobs:
           set -euo pipefail
           mkdir -p dist
           # upload-artifact does not preserve file modes; restore the exec bit.
-          chmod +x artifacts/mdterm-linux-x64/mdterm artifacts/mdterm-osx-x64/mdterm artifacts/mdterm-osx-arm64/mdterm
-          (cd artifacts/mdterm-win-x64 && zip -r ../../dist/mdterm-win-x64.zip .)
-          for rid in linux-x64 osx-x64 osx-arm64; do
+          for rid in win-x64 win-arm64; do
+            (cd "artifacts/mdterm-${rid}" && zip -r "../../dist/mdterm-${rid}.zip" .)
+          done
+          for rid in linux-x64 linux-arm64 linux-musl-x64 linux-musl-arm64 osx-x64 osx-arm64; do
+            chmod +x "artifacts/mdterm-${rid}/mdterm"
             tar czf "dist/mdterm-${rid}.tar.gz" -C "artifacts/mdterm-${rid}" .
           done
 
@@ -306,7 +322,12 @@ jobs:
   snap:
     needs: [resolve, upload-assets]
     if: ${{ !cancelled() && needs.upload-assets.result == 'success' }}
-    runs-on: ubuntu-latest
+    # snapcraft builds for the host architecture; one leg per arch in snapcraft.yaml.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
     permissions: {}
     env:
       SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
