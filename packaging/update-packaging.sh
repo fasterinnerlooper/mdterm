@@ -21,16 +21,20 @@ compute_sha256() {
 }
 
 WIN_X64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-win-x64.zip")
+WIN_ARM64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-win-arm64.zip")
 LINUX_X64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-linux-x64.tar.gz")
+LINUX_ARM64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-linux-arm64.tar.gz")
 OSX_X64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-osx-x64.tar.gz")
 OSX_ARM64_SHA256=$(compute_sha256 "${ARTIFACTS_DIR}/mdterm-osx-arm64.tar.gz")
 
 echo "Rendering packaging templates for ${VERSION}"
-echo "  win-x64:   ${WIN_X64_SHA256}"
-echo "  linux-x64: ${LINUX_X64_SHA256}"
-echo "  osx-x64:   ${OSX_X64_SHA256}"
-echo "  osx-arm64: ${OSX_ARM64_SHA256}"
-echo "  source:    ${SOURCE_SHA256}"
+echo "  win-x64:     ${WIN_X64_SHA256}"
+echo "  win-arm64:   ${WIN_ARM64_SHA256}"
+echo "  linux-x64:   ${LINUX_X64_SHA256}"
+echo "  linux-arm64: ${LINUX_ARM64_SHA256}"
+echo "  osx-x64:     ${OSX_X64_SHA256}"
+echo "  osx-arm64:   ${OSX_ARM64_SHA256}"
+echo "  source:      ${SOURCE_SHA256}"
 
 for dir in winget scoop chocolatey homebrew snap aur; do
     while IFS= read -r -d '' template; do
@@ -40,7 +44,9 @@ for dir in winget scoop chocolatey homebrew snap aur; do
             -e "s/VERSION_PLACEHOLDER/${VERSION}/g" \
             -e "s/SHA256_PLACEHOLDER/${SOURCE_SHA256}/g" \
             -e "s/SHA256_WIN_PLACEHOLDER/${WIN_X64_SHA256}/g" \
+            -e "s/SHA256_WIN_ARM64_PLACEHOLDER/${WIN_ARM64_SHA256}/g" \
             -e "s/SHA256_LINUX_PLACEHOLDER/${LINUX_X64_SHA256}/g" \
+            -e "s/SHA256_LINUX_ARM64_PLACEHOLDER/${LINUX_ARM64_SHA256}/g" \
             -e "s/SHA256_X64_PLACEHOLDER/${OSX_X64_SHA256}/g" \
             -e "s/SHA256_ARM64_PLACEHOLDER/${OSX_ARM64_SHA256}/g" \
             "$template" > "${OUTPUT_DIR}/${rel}"
