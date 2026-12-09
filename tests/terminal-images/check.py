@@ -20,8 +20,8 @@ INDENT = 2
 TEXT_LIMIT_COLS = 50
 EDGE_COLS = 2
 
-# mdterm's own sizing (ImageGeometry.Fit, TerminalCellSize, ImageParagraphRenderer.MaxRows).
-DEFAULT_CELL, SIXEL_FALLBACK_CELL, MAX_ROWS = (10, 20), (8, 16), 24
+# mdterm's own sizing (ImageGeometry.Fit, TerminalCellSize, NativeImageRenderer: 24 rows, or the terminal height less 5).
+DEFAULT_CELL, SIXEL_FALLBACK_CELL = (10, 20), (8, 16)
 PICTURES = {
     "magenta": ((200, 100), lambda r, g, b: r > 180 and g < 90 and b > 180),
     "cyan": ((300, 120), lambda r, g, b: r < 90 and g > 180 and b > 180),
@@ -102,7 +102,7 @@ def main(prefix, fixture):
     ok = True
     for name in ON_SCREEN[fixture]:
         (sw, sh), _ = PICTURES[name]
-        cols, rows, pw, ph = fit(sw, sh, COLS - INDENT, min(MAX_ROWS, ROWS - 1), sized_for)
+        cols, rows, pw, ph = fit(sw, sh, COLS - INDENT, max(min(24, ROWS - 1), ROWS - 5), sized_for)
         r = {"picture": name, "reserved_cells": [cols, rows], "pixels_sent": [pw, ph]}
         b = found.get(name)
         if not b or b[4] < 50:

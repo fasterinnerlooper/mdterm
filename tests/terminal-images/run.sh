@@ -12,7 +12,7 @@ cp "$here"/fixtures/*.md "$work"/
 # Solid colours that survive Sixel's fixed palette exactly, so the checker can find each picture.
 magick -size 200x100 xc:'#ff00ff' "$work/magenta.png"   # 20x5 cells at 10x20: PNG path
 magick -size 300x120 xc:'#00ffff' "$work/cyan.gif"      # 30x6 cells: decoded (RGBA) path
-magick -size 60x1000 xc:'#00ff00' "$work/green.png"     # capped at 24 rows
+magick -size 60x1000 xc:'#00ff00' "$work/green.png"     # taller than the screen
 magick -seed 1 -size 400x300 plasma: "$work/noise.png"   # big enough to need several Kitty chunks
 
 COLS=100 ROWS=30

@@ -9,7 +9,11 @@ public static class ImageProtocolDetector
 {
     public const string OverrideVariable = "MDTERM_IMAGE_PROTOCOL";
 
-    public static ImageProtocol Detect(Func<string, string?> env, TextWriter? diagnostics = null)
+    /// <param name="windowsTerminal">
+    /// Finds the Windows Terminal hosting this console (null when there is none), for when its
+    /// environment variables are missing. Only called on Windows, so pass null elsewhere.
+    /// </param>
+    public static ImageProtocol Detect(Func<string, string?> env, TextWriter? diagnostics = null, Func<WindowsTerminalHost?>? windowsTerminal = null)
     {
         var forced = env(OverrideVariable)?.Trim().ToLowerInvariant();
         switch (forced)
@@ -49,13 +53,25 @@ public static class ImageProtocolDetector
             return ImageProtocol.ITerm;
 
         // Checked last: WT_SESSION is inherited by any terminal launched from Windows Terminal.
-        if (IsWindowsTerminal(env))
-            return ImageProtocol.Sixel;
-
-        return ImageProtocol.None;
+        return FindWindowsTerminal(env, windowsTerminal) is { SupportsSixel: true }
+            ? ImageProtocol.Sixel
+            : ImageProtocol.None;
     }
 
-    /// <summary>Windows Terminal itself, not another terminal started from it.</summary>
-    public static bool IsWindowsTerminal(Func<string, string?> env)
-        => !string.IsNullOrEmpty(env("WT_SESSION")) && string.IsNullOrEmpty(env("TERM_PROGRAM"));
+    /// <summary>
+    /// The Windows Terminal this process runs in, or null. <c>WT_SESSION</c> alone isn't enough: it is
+    /// missing when Windows Terminal is the default terminal application, and inherited by other
+    /// terminals started from one (which set <c>TERM_PROGRAM</c>).
+    /// </summary>
+    public static WindowsTerminalHost? FindWindowsTerminal(Func<string, string?> env, Func<WindowsTerminalHost?>? probe)
+    {
+        if (!string.IsNullOrEmpty(env("TERM_PROGRAM")))
+            return null;
+
+        // The host window also gives the version, so ask even when WT_SESSION already says yes.
+        if (probe?.Invoke() is { } host)
+            return host;
+
+        return string.IsNullOrEmpty(env("WT_SESSION")) ? null : new WindowsTerminalHost(null);
+    }
 }

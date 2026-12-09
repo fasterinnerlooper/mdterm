@@ -38,10 +38,12 @@ public sealed class NativeImageRenderer : IImageRenderer
 
     public ImagePicture? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
     {
-        // Keep a row free: reserving a block taller than the screen would scroll its top away
-        // before the picture is drawn into it.
+        // Never taller than the screen less one row: reserving more would scroll the block's top away
+        // before the picture is drawn. On tall windows the caller's cap (24, there for chafa's text
+        // output) is lifted to leave 5 rows for the caption and what follows, because a picture that
+        // fills the screen is scrolled partly off by the very next lines.
         if (_terminalRows() is { } height and > 1)
-            maxRows = Math.Min(maxRows, height - 1);
+            maxRows = Math.Max(Math.Min(maxRows, height - 1), height - 5);
 
         var picture = maxColumns < 1 || maxRows < 1 ? null : TryDraw(source, maxColumns, maxRows);
         if (picture == null)

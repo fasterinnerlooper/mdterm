@@ -130,13 +130,21 @@ internal class Program
             return (null, null);
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, Console.Error);
+        // One lookup shared by detection and cell sizing; null off Windows.
+        Func<WindowsTerminalHost?>? windowsTerminal = null;
+        if (OperatingSystem.IsWindows())
+        {
+            var host = new Lazy<WindowsTerminalHost?>(WindowsTerminalProbe.Find);
+            windowsTerminal = () => host.Value;
+        }
+
+        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, Console.Error, windowsTerminal);
         var chafa = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
 
         if (protocol != ImageProtocol.None)
         {
-            var cell = TerminalCellSize.Resolve(
-                protocol, ImageProtocolDetector.IsWindowsTerminal(Environment.GetEnvironmentVariable), TerminalCellSize.Query());
+            var inWindowsTerminal = ImageProtocolDetector.FindWindowsTerminal(Environment.GetEnvironmentVariable, windowsTerminal) != null;
+            var cell = TerminalCellSize.Resolve(protocol, inWindowsTerminal, TerminalCellSize.Query());
             return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows, cell), chafa);
         }
 

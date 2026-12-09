@@ -663,4 +663,100 @@ public sealed class ImageTests : IDisposable
         Assert.StartsWith("\u001bP0;1;0q\"1;1;200;100", picture?.Text);
         Assert.Equal(7, picture?.ReservedRows);
     }
+
+    // ---- Windows Terminal found by its console host window ----
+
+    private static ImageProtocol DetectWithHost(WindowsTerminalHost? host, out int probeCalls, params string[] env)
+    {
+        var calls = 0;
+        var protocol = ImageProtocolDetector.Detect(Env(env), null, () => { calls++; return host; });
+        probeCalls = calls;
+        return protocol;
+    }
+
+    [Fact]
+    public void Detect_DefaultTerminalApp_NoWtSession_FoundByHostWindow()
+    {
+        // Windows Terminal as the default terminal application leaves WT_SESSION unset in the shell.
+        Assert.Equal(ImageProtocol.Sixel, DetectWithHost(new WindowsTerminalHost(new Version(1, 25)), out _));
+    }
+
+    [Fact]
+    public void Detect_HostWindowIsOldWindowsTerminal_None()
+    {
+        Assert.Equal(ImageProtocol.None, DetectWithHost(new WindowsTerminalHost(new Version(1, 21)), out _));
+        // The version applies when WT_SESSION says it's Windows Terminal too.
+        Assert.Equal(ImageProtocol.None, DetectWithHost(new WindowsTerminalHost(new Version(1, 21)), out _, "WT_SESSION", "x"));
+    }
+
+    [Fact]
+    public void Detect_HostWindowVersionUnreadable_AssumesCurrentWindowsTerminal()
+    {
+        Assert.Equal(ImageProtocol.Sixel, DetectWithHost(new WindowsTerminalHost(null), out _));
+    }
+
+    [Fact]
+    public void Detect_NoHostWindow_None_ButWtSessionStillTrusted()
+    {
+        Assert.Equal(ImageProtocol.None, DetectWithHost(null, out _));
+        Assert.Equal(ImageProtocol.Sixel, DetectWithHost(null, out _, "WT_SESSION", "x"));
+    }
+
+    [Theory]
+    [InlineData("KITTY_WINDOW_ID", "1")]
+    [InlineData("TERM", "xterm-kitty")]
+    [InlineData("TERM_PROGRAM", "WezTerm")]
+    [InlineData("TERM_PROGRAM", "vscode")]
+    [InlineData("TMUX", "/tmp/tmux,1,0")]
+    [InlineData(ImageProtocolDetector.OverrideVariable, "kitty")]
+    public void Detect_ProbeSkippedWhenEnvironmentAlreadyDecides(string name, string value)
+    {
+        DetectWithHost(new WindowsTerminalHost(new Version(1, 25)), out var calls, name, value);
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Detect_ProbeCalledOnceAtMost()
+    {
+        DetectWithHost(new WindowsTerminalHost(new Version(1, 25)), out var calls, "WT_SESSION", "x");
+
+        Assert.Equal(1, calls);
+    }
+
+    [Theory]
+    [InlineData(1, 22, true)]
+    [InlineData(1, 25, true)]
+    [InlineData(2, 0, true)]
+    [InlineData(1, 21, false)]
+    [InlineData(0, 9, false)]
+    public void WindowsTerminalHost_SixelFromVersion(int major, int minor, bool supported)
+    {
+        Assert.Equal(supported, new WindowsTerminalHost(new Version(major, minor)).SupportsSixel);
+    }
+
+    [Fact]
+    public void Native_UsesTerminalHeightNotTheDefaultCap()
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "tall.png"), TallPng(width: 10, height: 1000));
+
+        var picture = Native(ImageProtocol.ITerm, terminalRows: 60).Render("tall.png", 80, 24, ColorSystem.TrueColor);
+
+        // 1000 px at 20 px a row is 50 rows: more than the chafa path's 24, less than the 55 the screen allows.
+        Assert.Equal(50, picture?.ReservedRows);
+    }
+
+    [Theory]
+    [InlineData(30, 25)]  // 30-row window: the 24-row cap is within height - 5, so height - 5 = 25 wins
+    [InlineData(40, 35)]
+    [InlineData(100, 50)] // the picture itself is only 50 rows
+    [InlineData(10, 9)]   // small windows keep the old clamp: height - 1
+    public void Native_LeavesRoomBelowTheBlock(int terminalRows, int expectedRows)
+    {
+        File.WriteAllBytes(Path.Combine(_dir, "tall.png"), TallPng(width: 10, height: 1000));
+
+        var picture = Native(ImageProtocol.ITerm, terminalRows: terminalRows).Render("tall.png", 80, 24, ColorSystem.TrueColor);
+
+        Assert.Equal(expectedRows, picture?.ReservedRows);
+    }
 }
