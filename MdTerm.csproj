@@ -10,6 +10,9 @@
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <DebugType>none</DebugType>
+    <!-- No ICU at runtime: the binary runs on Alpine, slim containers and Linuxbrew without libicu.
+         Keep in step with tests/MdTerm.Tests/MdTerm.Tests.csproj, whose host runs the tests. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
     <Version>1.4.0</Version> <!-- x-release-please-version -->
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
