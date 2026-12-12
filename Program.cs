@@ -68,12 +68,13 @@ internal class Program
                 Console.Error.WriteLine($"mdterm: cannot read {DocumentInput.StdinDisplayName}: {ex.Message}");
                 return ExitError;
             }
-            // Cheap test first: the ancestor walk only runs when the input has a '?' at all.
-            if (markdown.Contains('?')
-                && PowerShellPipeHint.ShouldWarn(
-                    PowerShellPipeHint.FindLauncher(Process.GetCurrentProcess().ProcessName, PowerShellPipeHint.AncestorNames()),
-                    markdown))
-                Console.Error.WriteLine(PowerShellPipeHint.Message);
+            // Stdin was only assumed, and held nothing: more likely a missing argument than an empty document.
+            if (markdown.Length == 0 && !options.ReadStdin)
+            {
+                Console.Error.WriteLine("mdterm: no file given and stdin is empty.");
+                Console.Error.WriteLine("Run 'mdterm --help' for usage.");
+                return ExitUsage;
+            }
             displayName = DocumentInput.StdinDisplayName;
             baseDirectory = Directory.GetCurrentDirectory();
         }

@@ -1,4 +1,3 @@
-using System.Text;
 using MdTerm.Models;
 
 namespace MdTerm.Cli;
@@ -16,14 +15,12 @@ public static class DocumentInput
         options.ReadStdin || (options.FilePath == null && inputRedirected);
 
     /// <summary>
-    /// Decodes as UTF-8 whatever the console code page is, dropping a UTF-8 BOM. Other BOMs are not
-    /// sniffed: they decode to U+FFFD like any other invalid UTF-8.
+    /// Decodes like <see cref="File.ReadAllText(string)"/>, whatever the console code page is: UTF-8 unless
+    /// a byte order mark says otherwise.
     /// </summary>
     public static async Task<string> ReadAsync(Stream stream)
     {
-        using var reader = new StreamReader(stream, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
-            detectEncodingFromByteOrderMarks: false);
-        var text = await reader.ReadToEndAsync();
-        return text.Length > 0 && text[0] == '\uFEFF' ? text[1..] : text;
+        using var reader = new StreamReader(stream);
+        return await reader.ReadToEndAsync();
     }
 }

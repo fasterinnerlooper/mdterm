@@ -30,14 +30,34 @@ public class StdinInputTests
     }
 
     [Fact]
-    public async Task Read_TreatsUtf16BomAsUtf8()
+    public async Task Read_DecodesUtf16WithBom_LikeAFile()
     {
-        // Agreed contract: stdin is UTF-8. A UTF-16 BOM is not sniffed into a different decoder.
-        var bytes = new byte[] { 0xFF, 0xFE, (byte)'a', 0 };
+        // Windows PowerShell 5.1's '>' writes UTF-16, so these files are common.
+        var bytes = Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes("# Café ─")).ToArray();
 
         var text = await DocumentInput.ReadAsync(new MemoryStream(bytes));
 
-        Assert.StartsWith("\uFFFD", text);
+        Assert.Equal("# Café ─", text);
+    }
+
+    [Fact]
+    public async Task EndToEnd_NoFileAndEmptyStdin_IsAnError()
+    {
+        // e.g. `mdterm $FILE < /dev/null` in a script where FILE was never set.
+        var (exit, stdout, stderr) = await RunMdterm([], "");
+
+        Assert.Equal(2, exit);
+        Assert.Empty(stdout);
+        Assert.Contains("no file given and stdin is empty", stderr);
+    }
+
+    [Fact]
+    public async Task EndToEnd_DashAndEmptyStdin_IsAnEmptyDocument()
+    {
+        var (exit, _, stderr) = await RunMdterm(["-"], "");
+
+        Assert.Equal(0, exit);
+        Assert.Empty(stderr);
     }
 
     [Fact]
