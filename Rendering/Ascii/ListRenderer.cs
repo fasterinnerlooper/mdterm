@@ -101,6 +101,16 @@ public sealed class ListRenderer : INodeRenderer
                     lines.AddRange(pre.TextContent.Replace("\r\n", "\n").TrimEnd('\n').Split('\n')
                         .Select(l => $"{continuation}[dim]{l.EscapeMarkup()}[/]"));
                 }
+                else if (child is IElement math && DisplayMathRenderer.IsDisplayMath(math))
+                {
+                    Flush();
+                    if (!itemEmitted)
+                    {
+                        lines.Add(indent + marker.TrimEnd());
+                        itemEmitted = true;
+                    }
+                    lines.AddRange(DisplayMathRenderer.BuildLines(math).Select(l => $"{continuation}  {l}"));
+                }
                 else if (child is IElement p && p.TagName == "P")
                 {
                     // Loose list items wrap content in <p>; separate paragraphs with a line break.
