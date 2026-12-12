@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.5.0](https://github.com/fasterinnerlooper/mdterm/compare/v1.4.0...v1.5.0) (2026-12-12)
+
+
+### Features
+
+* caption drawn images with their alt text and link target ([#96](https://github.com/fasterinnerlooper/mdterm/issues/96)) ([55cb056](https://github.com/fasterinnerlooper/mdterm/commit/55cb0563da97e3a3b76e3f4c72bdb11873b7407e))
+* draw mermaid diagrams as text via merman-cli ([#91](https://github.com/fasterinnerlooper/mdterm/issues/91)) ([1663468](https://github.com/fasterinnerlooper/mdterm/commit/1663468b33225a7c7682628f61cd7f86f9c82afc))
+* release win-arm64, linux-arm64 and linux-musl builds ([#103](https://github.com/fasterinnerlooper/mdterm/issues/103)) ([78a6443](https://github.com/fasterinnerlooper/mdterm/commit/78a64433610fdb4a2a2d07a3dfc13dd0dd05cd7c))
+* render $...$ and $$...$$ math as Unicode text ([#98](https://github.com/fasterinnerlooper/mdterm/issues/98)) ([d6c62e7](https://github.com/fasterinnerlooper/mdterm/commit/d6c62e7ee728f7161bb952b352a86955117584cb))
+
+
+### Bug Fixes
+
+* no default pager on Windows; keep pager paths with spaces whole ([#95](https://github.com/fasterinnerlooper/mdterm/issues/95)) ([617f7e4](https://github.com/fasterinnerlooper/mdterm/commit/617f7e45e1e6989b3f8b7e1371805d2a0a868556))
+* warn once when chafa or merman-cli can't take mdterm's options ([#97](https://github.com/fasterinnerlooper/mdterm/issues/97)) ([f539400](https://github.com/fasterinnerlooper/mdterm/commit/f5394008489c4f44ec540619c351c0f633158a41))
+
 ## [1.4.0](https://github.com/fasterinnerlooper/mdterm/compare/v1.3.7...v1.4.0) (2026-12-06)
 
 
