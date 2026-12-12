@@ -3,12 +3,14 @@ pkgname=mdterm
 pkgver=VERSION_PLACEHOLDER
 pkgrel=1
 pkgdesc="Render Markdown files beautifully in the terminal"
-arch=('x86_64')
+arch=('x86_64' 'aarch64')
 url="https://github.com/fasterinnerlooper/mdterm"
 license=('MIT')
 depends=('glibc')
-source=("https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-x64.tar.gz")
-sha256sums=('SHA256_LINUX_PLACEHOLDER')
+source_x86_64=("https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-x64.tar.gz")
+source_aarch64=("https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-arm64.tar.gz")
+sha256sums_x86_64=('SHA256_LINUX_PLACEHOLDER')
+sha256sums_aarch64=('SHA256_LINUX_ARM64_PLACEHOLDER')
 
 package() {
     install -Dm755 "$srcdir/mdterm" "$pkgdir/usr/bin/mdterm"

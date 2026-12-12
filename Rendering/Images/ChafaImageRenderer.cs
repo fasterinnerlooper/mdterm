@@ -1,5 +1,3 @@
-using System.Text;
-using System.Text.RegularExpressions;
 using Spectre.Console;
 
 namespace MdTerm.Rendering.Images;
@@ -8,44 +6,53 @@ namespace MdTerm.Rendering.Images;
 /// Renders local images by piping them through the chafa CLI (https://hpjansson.org/chafa/).
 /// Uses Unicode symbols with SGR colours only, so the output survives <c>less -R</c> and capture.
 /// </summary>
-public sealed partial class ChafaImageRenderer : IImageRenderer
+public sealed class ChafaImageRenderer : IImageRenderer
 {
-    /// <summary>
-    /// 1.10.0 added <c>--polite</c> and <c>--animate</c>; 1.12.4 fixed reading stdin on Windows.
-    /// Older builds (Ubuntu 22.04 ships 1.8.0) would fail every call, so they're treated as absent.
-    /// </summary>
-    public static readonly Version MinimumVersion = new(1, 12, 4);
+    /// <summary>A 1×1 opaque red PNG the probe feeds chafa.</summary>
+    internal static readonly byte[] ProbeImage = Convert.FromBase64String(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==");
 
     private const long MaxImageBytes = 32 * 1024 * 1024;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
-    private readonly string _chafaPath;
+    private readonly Func<IEnumerable<string>, byte[]?, string?> _run;
     private readonly string _baseDirectory;
-    private readonly TextWriter? _diagnostics;
-    private readonly Lazy<bool> _usable;
+    private readonly ToolCheck _check;
 
-    private ChafaImageRenderer(string chafaPath, string baseDirectory, TextWriter? diagnostics)
+    /// <param name="run">Runs chafa with the given arguments and stdin; returns stdout, or null on failure.</param>
+    /// <param name="toolPath">Where chafa was found, for the warning.</param>
+    /// <param name="diagnostics">Receives a one-time warning if the installed chafa can't take our options.</param>
+    internal ChafaImageRenderer(Func<IEnumerable<string>, byte[]?, string?> run, string toolPath, string baseDirectory, TextWriter? diagnostics)
     {
-        _chafaPath = chafaPath;
+        _run = run;
         _baseDirectory = baseDirectory;
-        _diagnostics = diagnostics;
-        // Checked on the first image rather than at startup, so documents without images don't pay for
-        // an extra process launch.
-        _usable = new Lazy<bool>(CheckVersion);
+        // The probe sends a real image through stdin with the real flags, so it catches what the old
+        // version floor did (1.10.0 added --polite and --animate; before 1.12.4 chafa couldn't read
+        // stdin on Windows; Ubuntu 22.04 ships 1.8.0) and any flag a future release drops.
+        _check = new ToolCheck(
+            () => !string.IsNullOrEmpty(run(Arguments(4, 2, ColorSystem.TrueColor), ProbeImage)),
+            () => run(["--version"], null),
+            version =>
+                $"mdterm: chafa {version} ({toolPath}) can't render images with the options mdterm uses; " +
+                "showing image placeholders. Install chafa 1.12.4 or later: winget install hpjansson.Chafa, " +
+                "brew install chafa, or https://hpjansson.org/chafa/download/ (distro packages may be older).",
+            diagnostics);
     }
 
     /// <summary>Returns a renderer when chafa is on PATH, otherwise null.</summary>
-    /// <param name="diagnostics">Receives a one-time warning if the installed chafa is too old.</param>
+    /// <param name="diagnostics">Receives a one-time warning if the installed chafa can't take our options.</param>
     public static ChafaImageRenderer? TryCreate(string baseDirectory, TextWriter? diagnostics = null)
     {
         var chafa = ExternalTool.FindOnPath("chafa");
-        return chafa == null ? null : new ChafaImageRenderer(chafa, baseDirectory, diagnostics);
+        return chafa == null
+            ? null
+            : new ChafaImageRenderer((args, stdin) => ExternalTool.Run(chafa, args, stdin, Timeout), chafa, baseDirectory, diagnostics);
     }
 
     public ImagePicture? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
     {
         var path = ImageSource.ResolveLocalPath(source, _baseDirectory);
-        if (path == null || maxColumns < 1 || maxRows < 1 || !_usable.Value)
+        if (path == null || maxColumns < 1 || maxRows < 1 || !_check.Usable)
             return null;
 
         byte[] bytes;
@@ -60,15 +67,17 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
             return null;
         }
 
-        // The image goes in on stdin: chafa doesn't honour "--", so a path argument starting with '-'
-        // would be parsed as an option.
-        var output = Run(
-            // Short forms for -c and -s: older releases document only those.
-            ["--format=symbols", "--polite=on", "--animate=off", "-c", ColorMode(colors),
-             "-s", $"{maxColumns}x{maxRows}", "-"],
-            bytes);
+        var output = _run(Arguments(maxColumns, maxRows, colors), bytes);
         return string.IsNullOrEmpty(output) ? null : new ImagePicture(output);
     }
+
+    /// <summary>
+    /// The image goes in on stdin: chafa doesn't honour "--", so a path argument starting with '-'
+    /// would be parsed as an option. Short forms for -c and -s: older releases document only those.
+    /// </summary>
+    internal static string[] Arguments(int maxColumns, int maxRows, ColorSystem colors) =>
+        ["--format=symbols", "--polite=on", "--animate=off", "-c", ColorMode(colors),
+         "-s", $"{maxColumns}x{maxRows}", "-"];
 
     /// <summary>
     /// Matches chafa's palette to what Spectre detected; left to itself chafa emits 24-bit colour
@@ -82,29 +91,4 @@ public sealed partial class ChafaImageRenderer : IImageRenderer
         ColorSystem.EightBit => "256",
         _ => "full"
     };
-
-    public static Version? ParseVersion(string? versionOutput)
-    {
-        var match = VersionPattern().Match(versionOutput ?? "");
-        return match.Success && Version.TryParse(match.Groups[1].Value, out var version) ? version : null;
-    }
-
-    [GeneratedRegex(@"Chafa version (\d+\.\d+\.\d+)")]
-    private static partial Regex VersionPattern();
-
-    private bool CheckVersion()
-    {
-        var version = ParseVersion(Run(["--version"], stdin: null));
-        if (version != null && version >= MinimumVersion)
-            return true;
-
-        _diagnostics?.WriteLine(
-            $"mdterm: chafa {version?.ToString() ?? "(unknown version)"} is too old to render images; " +
-            $"{MinimumVersion} or later is needed. Showing image placeholders.");
-        return false;
-    }
-
-    /// <summary>Runs chafa and returns stdout, or null on failure, non-zero exit or timeout.</summary>
-    private string? Run(IEnumerable<string> args, byte[]? stdin)
-        => ExternalTool.Run(_chafaPath, args, stdin, Timeout);
 }

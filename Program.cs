@@ -77,8 +77,11 @@ internal class Program
             return ExitError;
         }
 
-        var (images, textImages) = CreateImageRenderers(options);
-        var diagrams = CreateDiagramRenderer(options);
+        // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
+        // for the pager, so writing them straight to stderr would leave them behind less.
+        var toolNotes = new StringWriter();
+        var (images, textImages) = CreateImageRenderers(options, toolNotes);
+        var diagrams = CreateDiagramRenderer(options, toolNotes);
         var renderer = RendererFactory.Create(options.Mode, images, diagrams);
 
         void Render(IDocumentRenderer documentRenderer)
@@ -114,6 +117,11 @@ internal class Program
             Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
             return ExitError;
         }
+        finally
+        {
+            Console.Out.Flush();
+            Console.Error.Write(toolNotes.ToString());
+        }
 
         return ExitOk;
     }
@@ -122,7 +130,7 @@ internal class Program
     /// The renderer to use, and the text-only one (chafa, or null for placeholders) that stands in
     /// for it when output goes through a pager.
     /// </returns>
-    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options)
+    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
@@ -138,8 +146,8 @@ internal class Program
             windowsTerminal = () => host.Value;
         }
 
-        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, Console.Error, windowsTerminal);
-        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
+        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, notes, windowsTerminal);
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes);
 
         if (protocol != ImageProtocol.None)
         {
@@ -149,7 +157,7 @@ internal class Program
         }
 
         if (chafa == null && options.Images == ImageMode.On)
-            Console.Error.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");
+            notes.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");
 
         return (chafa, chafa);
     }
@@ -168,16 +176,16 @@ internal class Program
         }
     }
 
-    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options)
+    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
         if (options.Diagrams == DiagramMode.Off
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
 
-        var diagrams = MermanRenderer.TryCreate();
+        var diagrams = MermanRenderer.TryCreate(notes);
         if (diagrams == null && options.Diagrams == DiagramMode.On)
-            Console.Error.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
+            notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
     }
