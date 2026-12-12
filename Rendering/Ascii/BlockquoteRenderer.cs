@@ -57,6 +57,10 @@ public sealed class BlockquoteRenderer : INodeRenderer
             {
                 lines.AddRange(_lists.BuildLines(child, depth: 0).Select(l => bar + l.TrimStart()));
             }
+            else if (DisplayMathRenderer.IsDisplayMath(child))
+            {
+                lines.AddRange(DisplayMathRenderer.BuildLines(child).Select(l => $"{bar}  {l}"));
+            }
             else if (child.TagName == "PRE")
             {
                 lines.AddRange(child.TextContent.TrimEnd('\n').Split('\n')

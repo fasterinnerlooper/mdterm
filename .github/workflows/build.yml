@@ -41,6 +41,15 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
+          cache: true
+          cache-dependency-path: |
+            packages.lock.json
+            tests/MdTerm.Tests/packages.lock.json
+
+      # The cache key is the lock files' hash, so fail if they are stale. RID-less:
+      # the lock files carry no RID sections, so the -r build below restores unlocked.
+      - name: Restore
+        run: dotnet restore mdterm.sln --locked-mode
 
       - name: Build
         run: dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}

@@ -19,6 +19,8 @@ Branching, commit conventions and the release procedure are in [CONTRIBUTING.md]
 
 No network I/O, no config files, no telemetry.
 
+**Permanently out of scope: interactivity.** mdterm renders a stream and exits; it never reads keys. Scrolling, search, link following, TOC jumping, history and live reload belong to the pager mdterm hands off to, never to mdterm itself, and it will neither bundle nor build a pager. That is the line between a renderer and a viewer such as frogmouth. Consequence for output formats: one a pager can't carry (sixel, kitty or iTerm graphics) bypasses the pager for that run rather than pulling paging into mdterm.
+
 ### CLI surface
 
 | Flag | Effect |
@@ -134,7 +136,8 @@ main ──► build.yml: build + test on 8 RIDs
             ▼
         Release PR merged → release-please tags vX.Y.Z + creates GitHub Release
             ▼
-        resolve → build (8 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur
+        resolve → build (8 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur | homebrew
+        resolve → nuget (dotnet pack, independent of the build)
 ```
 
 ### Workflows
@@ -176,7 +179,8 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
 | Snap Store | `snapcore/action-build` + `action-publish`, `stable`; one leg each on `ubuntu-latest` (amd64) and `ubuntu-24.04-arm` (arm64) | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
 | AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 (`x86_64`) and linux-arm64 (`aarch64`) tarballs |
-| Homebrew | — | — | Rendered only. Not published: no `homebrew-tap` repo exists |
+| NuGet (.NET tool) | `dotnet pack` + `dotnet nuget push --skip-duplicate`, needs only `resolve` | `NUGET_API_KEY` | Framework-dependent global tool `mdterm` (`PackAsTool` in `MdTerm.csproj`); version is `<Version>`, which release-please bumps |
+| Homebrew | Clone `fasterinnerlooper/homebrew-tap`, copy `Formula/mdterm.rb`, push | `HOMEBREW_TAP_DEPLOY_KEY` | Source formula; builds with `dotnet@9` at install time. Skipped until the tap repo and its deploy key exist |
 
 ### Packaging templates
 
@@ -201,7 +205,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`), `NUGET_API_KEY` (nuget.org key scoped to push `mdterm`), `HOMEBREW_TAP_DEPLOY_KEY` (not yet created). Defined but unreferenced: `HOMEBREW_TAP_TOKEN` (superseded by the deploy key), `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
@@ -224,4 +228,4 @@ Verified 2026-12-01.
 2. **Package managers are behind.** `v1.3.4`–`v1.3.6` were cut by the old auto-tag flow, whose publish job failed, so no channel received them. The first release-please release (`1.3.7`, Release PR #66) is the first end-to-end run of the new pipeline.
 3. **Winget package doesn't exist yet.** The first submission to `microsoft/winget-pkgs` is manual.
 4. **The Release PR changelog lists #64 twice.** #64 was merge-committed rather than squashed, so release-please counted both the branch commit and the merge. Edit the Release PR body if you want it clean; it won't recur under squash-only.
-5. Homebrew is still unpublished, and Snap still has no credentials.
+5. Homebrew publishing is wired up but skipped until `fasterinnerlooper/homebrew-tap` and `HOMEBREW_TAP_DEPLOY_KEY` exist, and Snap still has no credentials.

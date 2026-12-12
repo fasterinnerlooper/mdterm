@@ -18,6 +18,10 @@ class Mdterm < Formula
       "linux-x64"
     end
 
+    # global.json pins a 9.0.3xx SDK; Homebrew's source-built dotnet@9 is 9.0.1xx,
+    # and rollForward cannot go down a feature band.
+    rm "global.json"
+
     system "dotnet", "publish", "MdTerm.csproj",
       "-c", "Release",
       # Self-contained single file: a framework-dependent apphost would need

@@ -26,6 +26,7 @@ public static class RendererFactory
             new BlockquoteRenderer(inline, lists),
             new ParagraphRenderer(inline),
             new CodeBlockRenderer(diagrams),
+            new DisplayMathRenderer(),
             lists,
             new TableRenderer(inline),
             new HorizontalRuleRenderer(),

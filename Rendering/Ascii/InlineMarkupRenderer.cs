@@ -18,6 +18,7 @@ public sealed class InlineMarkupRenderer
             new StrongRenderer(),
             new EmphasisRenderer(),
             new InlineCodeRenderer(),
+            new InlineMathRenderer(),
             new StrikethroughRenderer()
         };
     }

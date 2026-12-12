@@ -55,6 +55,28 @@ public static class PagerResolver
     }
 
     /// <summary>
+    /// Environment variables to set for the pager. Only <c>less</c> needs any, and each is set only
+    /// when the user hasn't configured it: an explicit <c>LESS</c> must not cost them the charset fix.
+    /// </summary>
+    internal static Dictionary<string, string> PagerEnvironment(string pagerPath, Func<string, string?> getEnv)
+    {
+        var env = new Dictionary<string, string>();
+        if (!Path.GetFileNameWithoutExtension(pagerPath).Equals("less", StringComparison.OrdinalIgnoreCase))
+            return env;
+
+        // less strips ANSI colours unless told otherwise.
+        if (getEnv("LESS") == null)
+            env["LESS"] = "-R";
+
+        // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less treats
+        // input as a single-byte charset and box-drawing characters come out as mojibake like "ÔöÇ".
+        if (getEnv("LESSCHARSET") == null && getEnv("LESSCHARDEF") == null)
+            env["LESSCHARSET"] = "utf-8";
+
+        return env;
+    }
+
+    /// <summary>
     /// Splits a pager command line into program and arguments. Handles a quoted program path
     /// ("C:\Program Files\...\less.exe" -R) and an unquoted one containing spaces, which is
     /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
