@@ -51,19 +51,48 @@ internal class Program
             return ExitOk;
         }
 
-        if (options.FilePath == null)
+        string markdown;
+        string displayName;
+        // Relative image paths resolve against the document's folder; piped input has none, so the
+        // current directory stands in.
+        string baseDirectory;
+        if (DocumentInput.UsesStdin(options, Console.IsInputRedirected))
+        {
+            await using var stdin = Console.OpenStandardInput();
+            try
+            {
+                markdown = await DocumentInput.ReadAsync(stdin);
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine($"mdterm: cannot read {DocumentInput.StdinDisplayName}: {ex.Message}");
+                return ExitError;
+            }
+            // Cheap test first: the ancestor walk only runs when the input has a '?' at all.
+            if (markdown.Contains('?')
+                && PowerShellPipeHint.ShouldWarn(
+                    PowerShellPipeHint.FindLauncher(Process.GetCurrentProcess().ProcessName, PowerShellPipeHint.AncestorNames()),
+                    markdown))
+                Console.Error.WriteLine(PowerShellPipeHint.Message);
+            displayName = DocumentInput.StdinDisplayName;
+            baseDirectory = Directory.GetCurrentDirectory();
+        }
+        else if (options.FilePath == null)
         {
             HelpWriter.ShowHelp();
             return ExitUsage;
         }
-
-        if (!File.Exists(options.FilePath))
+        else if (!File.Exists(options.FilePath))
         {
             Console.Error.WriteLine($"mdterm: file not found: {options.FilePath}");
             return ExitError;
         }
-
-        var markdown = await File.ReadAllTextAsync(options.FilePath);
+        else
+        {
+            markdown = await File.ReadAllTextAsync(options.FilePath);
+            displayName = options.FilePath;
+            baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath))!;
+        }
 
         IMarkdownParser mdParser = new HtmlMarkdownParser();
         ParsedDocument parsed;
@@ -73,14 +102,14 @@ internal class Program
         }
         catch (MarkdownParseException ex)
         {
-            Console.Error.WriteLine($"mdterm: cannot render {options.FilePath}: {ex.Message}");
+            Console.Error.WriteLine($"mdterm: cannot render {displayName}: {ex.Message}");
             return ExitError;
         }
 
         // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes));
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, baseDirectory, toolNotes), CreateDiagramRenderer(options, toolNotes));
 
         void Render()
         {
@@ -101,7 +130,7 @@ internal class Program
             // already accepted it. Say so in one line; MDTERM_DEBUG=1 lets the stack trace through.
             Console.Out.Flush();
             Console.Error.WriteLine();
-            Console.Error.WriteLine($"mdterm: internal error while rendering {options.FilePath}: {ex.Message}");
+            Console.Error.WriteLine($"mdterm: internal error while rendering {displayName}: {ex.Message}");
             Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
             return ExitError;
         }
@@ -114,14 +143,13 @@ internal class Program
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options, TextWriter notes)
+    private static IImageRenderer? CreateImageRenderer(CliOptions options, string baseDirectory, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
             || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
             return null;
 
-        var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
         var images = ChafaImageRenderer.TryCreate(baseDirectory, notes);
         if (images == null && options.Images == ImageMode.On)
             notes.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");

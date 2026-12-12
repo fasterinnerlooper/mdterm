@@ -14,6 +14,7 @@ public sealed class CommandLineParser
         ImageMode images = ImageMode.Auto;
         DiagramMode diagrams = DiagramMode.Auto;
         string? filePath = null;
+        bool readStdin = false;
         var errors = new List<string>();
 
         for (int i = 0; i < args.Length; i++)
@@ -55,10 +56,12 @@ public sealed class CommandLineParser
             }
             else if (arg.StartsWith("--diagrams=", StringComparison.Ordinal))
                 diagrams = ParseDiagramMode(arg.Substring("--diagrams=".Length), errors);
-            else if (arg.StartsWith('-'))
+            else if (arg != "-" && arg.StartsWith('-'))
                 errors.Add($"Unknown option: {arg}");
-            else if (filePath != null)
-                errors.Add($"Only one file can be rendered at a time (got '{filePath}' and '{arg}').");
+            else if (filePath != null || readStdin)
+                errors.Add($"Only one file can be rendered at a time (got '{filePath ?? "-"}' and '{arg}').");
+            else if (arg == "-")
+                readStdin = true;
             else
                 filePath = arg;
         }
@@ -73,6 +76,7 @@ public sealed class CommandLineParser
             Images = images,
             Diagrams = diagrams,
             FilePath = filePath,
+            ReadStdin = readStdin,
             Errors = errors
         };
     }

@@ -58,9 +58,13 @@ mdterm document.md
 mdterm --mode ascii document.md
 mdterm --list-styles
 mdterm --help
+git show main:README.md | mdterm
+gh pr view --json body -q .body | mdterm -
 ```
 
 Pass the path to a Markdown file and mdterm will render it directly in your terminal. Use `--help` to see the available CLI options in your installed build.
+
+To render Markdown from a pipeline, pass `-` as the file, or omit the file while stdin is piped in. Run on a terminal with no file, mdterm prints usage instead of waiting for input. Piped input is read as UTF-8, is treated as untrusted exactly like a file, and resolves relative image paths against the current directory. Paging still works: the pager reads its keys from the terminal, not from the pipe. Windows PowerShell 5.1 encodes text piped to programs as ASCII, so non-ASCII characters arrive as `?` (mdterm warns on stderr when that may have happened); run `$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()` first, or use PowerShell 7, which needs nothing.
 
 Images that sit on their own line are drawn in the terminal when [chafa](https://hpjansson.org/chafa/) is on your `PATH` (`winget install hpjansson.Chafa`, `brew install chafa`, `pacman -S chafa`). Only local files are rendered; remote images, and images mixed into text, stay as `[image: alt]` placeholders. `--images auto` (the default) renders only when writing to a terminal, `--images on` also renders into redirected output, and `--images off` disables it. If the installed chafa can't handle the options mdterm uses, mdterm says so once, after the output, and shows placeholders.
 
