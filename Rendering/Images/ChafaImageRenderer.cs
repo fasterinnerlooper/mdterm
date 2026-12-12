@@ -49,7 +49,7 @@ public sealed class ChafaImageRenderer : IImageRenderer
             : new ChafaImageRenderer((args, stdin) => ExternalTool.Run(chafa, args, stdin, Timeout), chafa, baseDirectory, diagnostics);
     }
 
-    public string? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
+    public ImagePicture? Render(string source, int maxColumns, int maxRows, ColorSystem colors)
     {
         var path = ImageSource.ResolveLocalPath(source, _baseDirectory);
         if (path == null || maxColumns < 1 || maxRows < 1 || !_check.Usable)
@@ -68,7 +68,7 @@ public sealed class ChafaImageRenderer : IImageRenderer
         }
 
         var output = _run(Arguments(maxColumns, maxRows, colors), bytes);
-        return string.IsNullOrEmpty(output) ? null : output;
+        return string.IsNullOrEmpty(output) ? null : new ImagePicture(output);
     }
 
     /// <summary>

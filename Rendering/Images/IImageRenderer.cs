@@ -6,7 +6,8 @@ public interface IImageRenderer
 {
     /// <summary>
     /// Renders the image referenced by <paramref name="source"/> (an <c>img</c> <c>src</c> value)
-    /// as ANSI text no larger than the given cell box, using at most <paramref name="colors"/>, or returns null when it can't be rendered.
+    /// no larger than the given cell box, using at most <paramref name="colors"/> for text output,
+    /// or returns null when it can't be rendered.
     /// </summary>
-    string? Render(string source, int maxColumns, int maxRows, ColorSystem colors);
+    ImagePicture? Render(string source, int maxColumns, int maxRows, ColorSystem colors);
 }
