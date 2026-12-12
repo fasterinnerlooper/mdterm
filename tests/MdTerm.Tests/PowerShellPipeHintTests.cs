@@ -51,7 +51,8 @@ public class PowerShellPipeHintTests
     [Fact]
     public void Message_GivesTheFix()
     {
-        Assert.Contains("$OutputEncoding = [Text.UTF8Encoding]::new()", PowerShellPipeHint.Message);
+        // $OutputEncoding covers text sent to mdterm; [Console]::OutputEncoding covers text read from git, gh, ...
+        Assert.Contains("$OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new()", PowerShellPipeHint.Message);
         Assert.Contains("pwsh", PowerShellPipeHint.Message);
     }
 }

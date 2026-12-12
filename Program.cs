@@ -59,7 +59,15 @@ internal class Program
         if (DocumentInput.UsesStdin(options, Console.IsInputRedirected))
         {
             await using var stdin = Console.OpenStandardInput();
-            markdown = await DocumentInput.ReadAsync(stdin);
+            try
+            {
+                markdown = await DocumentInput.ReadAsync(stdin);
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine($"mdterm: cannot read {DocumentInput.StdinDisplayName}: {ex.Message}");
+                return ExitError;
+            }
             // Cheap test first: the ancestor walk only runs when the input has a '?' at all.
             if (markdown.Contains('?')
                 && PowerShellPipeHint.ShouldWarn(

@@ -14,8 +14,8 @@ namespace MdTerm.Cli;
 public static class PowerShellPipeHint
 {
     public const string Message =
-        "mdterm: Windows PowerShell 5.1 sends piped text as ASCII, so non-ASCII characters arrive as '?'. "
-        + "Run $OutputEncoding = [Text.UTF8Encoding]::new() first, or use PowerShell 7 (pwsh).";
+        "mdterm: some '?' may be lost characters: Windows PowerShell 5.1 pipes text as ASCII by default. "
+        + "Run $OutputEncoding = [Console]::OutputEncoding = [Text.UTF8Encoding]::new() first, or use PowerShell 7 (pwsh).";
 
     // Far enough for a package-manager shim between the shell and us; no further, so a shell that
     // merely started the terminal session doesn't count.
