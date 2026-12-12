@@ -135,4 +135,36 @@ public sealed class PagerResolverTests : IDisposable
 
         Assert.Null(PagerResolver.Resolve("mypager", pathVariable: bin));
     }
+
+    [Fact]
+    public void PagerEnvironment_UserSetLess_StillGetsUtf8Charset()
+    {
+        var env = PagerResolver.PagerEnvironment("/usr/bin/less", name => name == "LESS" ? "-FRX" : null);
+
+        Assert.False(env.ContainsKey("LESS"));
+        Assert.Equal("utf-8", env["LESSCHARSET"]);
+    }
+
+    [Fact]
+    public void PagerEnvironment_NothingSet_AddsColourAndCharset()
+    {
+        var env = PagerResolver.PagerEnvironment(Path.Combine("bin", "less.exe"), _ => null);
+
+        Assert.Equal("-R", env["LESS"]);
+        Assert.Equal("utf-8", env["LESSCHARSET"]);
+    }
+
+    [Theory]
+    [InlineData("LESSCHARSET")]
+    [InlineData("LESSCHARDEF")]
+    public void PagerEnvironment_UserCharset_IsRespected(string variable)
+    {
+        var env = PagerResolver.PagerEnvironment("/usr/bin/less", name => name == variable ? "latin1" : null);
+
+        Assert.False(env.ContainsKey("LESSCHARSET"));
+    }
+
+    [Fact]
+    public void PagerEnvironment_OtherPager_GetsNothing()
+        => Assert.Empty(PagerResolver.PagerEnvironment("/usr/bin/most", _ => null));
 }
