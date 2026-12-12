@@ -126,7 +126,7 @@ All in GitHub Actions. Merging to `main` does **not** release; merging the relea
 PR (title must be Conventional Commits — pr-title.yml)
    │ squash-merge
    ▼
-main ──► build.yml: build + test on 4 RIDs
+main ──► build.yml: build + test on 8 RIDs
      └─► release.yml / release-please job
             │  no releasable commits since last tag → nothing
             │  releasable commits → open/update Release PR "chore(main): release X.Y.Z"
@@ -134,14 +134,14 @@ main ──► build.yml: build + test on 4 RIDs
             ▼
         Release PR merged → release-please tags vX.Y.Z + creates GitHub Release
             ▼
-        resolve → build (4 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur
+        resolve → build (8 RIDs) → upload-assets → winget | scoop | chocolatey | snap | aur | homebrew
 ```
 
 ### Workflows
 
 | File | Trigger | Does |
 |---|---|---|
-| `build.yml` | push / PR to `main` | `dotnet build MdTerm.csproj -c Release -r <rid>` and `dotnet test` on `win-x64` (windows-latest), `linux-x64` (ubuntu-latest), `osx-x64` (macos-15), `osx-arm64` (macos-latest). CI only. |
+| `build.yml` | push / PR to `main` | `dotnet build MdTerm.csproj -c Release -r <rid>` and `dotnet test` on `win-x64` (windows-latest), `linux-x64` (ubuntu-latest), `osx-x64` (macos-15), `osx-arm64` (macos-latest), `win-arm64` (windows-11-arm), `linux-arm64` (ubuntu-24.04-arm). Job `build-musl` runs the same build and test for `linux-musl-x64` (ubuntu-latest) and `linux-musl-arm64` (ubuntu-24.04-arm) via `docker run` in `mcr.microsoft.com/dotnet/sdk:9.0-alpine`, with Alpine's chafa. CI only. |
 | `pr-title.yml` | `pull_request_target` | Lints the PR title against Conventional Commits; the squash commit title is what release-please parses. Never checks out PR code. |
 | `release.yml` | push to `main`; `workflow_dispatch` with `tag` | release-please, then the build/publish chain below. Dispatch rebuilds and republishes an **existing** tag. |
 | `scoop.yml` | `release: published` | Second Scoop publisher, added directly to `main`; broken and removed in #71 (see §4). |
@@ -160,10 +160,10 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 
 1. **`release-please`** (push only; `contents: write`, `pull-requests: write`): runs `googleapis/release-please-action` v5. Outputs `release_created` and `tag_name`.
 2. **`resolve`**: takes the tag from the dispatch input or from release-please, requires the `vX.Y.Z` form, confirms the GitHub Release exists, and outputs `tag` and `version`. It uses `always()` / `!cancelled()` so the chain still runs when release-please is skipped on dispatch.
-3. **`build`** (4-RID matrix, checks out the tag): `dotnet publish -c Release -r <rid> --self-contained -p:PublishSingleFile=true -p:Version=<version>`, then (win-x64 only, when `SIGNPATH_API_TOKEN` is set) uploads `mdterm.exe` as `mdterm-win-x64-unsigned`, submits it to SignPath with the `version` parameter, waits up to 1 h for manual approval, checks the Authenticode signature and swaps the signed exe in. Then a CycloneDX 5.4.0 SBOM (`sbom-bom.xml`), uploaded as artifact `mdterm-<rid>`. SignPath's artifact configuration lives in its UI; `packaging/signpath/artifact-configuration.xml` is the reference copy.
+3. **`build`** (8-RID matrix, checks out the tag; `win-arm64` and `linux-arm64` on native arm runners, `linux-musl-*` cross-published from glibc Linux of the same arch): `dotnet publish -c Release -r <rid> --self-contained -p:PublishSingleFile=true -p:Version=<version>`, then (win-x64 only, when `SIGNPATH_API_TOKEN` is set) uploads `mdterm.exe` as `mdterm-win-x64-unsigned`, submits it to SignPath with the `version` parameter, waits up to 1 h for manual approval, checks the Authenticode signature and swaps the signed exe in. Then a CycloneDX 5.4.0 SBOM (`sbom-bom.xml`), uploaded as artifact `mdterm-<rid>`. SignPath's artifact configuration lives in its UI; `packaging/signpath/artifact-configuration.xml` is the reference copy.
 4. **`upload-assets`** (`contents: write`):
    - Restores the exec bit, because upload-artifact drops file modes.
-   - Packs `mdterm-win-x64.zip` and `mdterm-{linux-x64,osx-x64,osx-arm64}.tar.gz`, with files at the archive root.
+   - Packs `mdterm-{win-x64,win-arm64}.zip` and `mdterm-{linux-x64,linux-arm64,linux-musl-x64,linux-musl-arm64,osx-x64,osx-arm64}.tar.gz`, with files at the archive root.
    - Runs `gh release upload --clobber`.
    - Computes the source-tarball SHA-256 and runs `packaging/update-packaging.sh <version> dist rendered <source-sha>`.
    - Uploads `rendered/` as artifact `packaging`.
@@ -174,9 +174,9 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Winget | `vedantmgoyal9/winget-releaser`, id `fasterinnerlooper.mdterm`, `.zip` installer, explicit `release-tag` | `WINGET_TOKEN` | Only updates an existing package; first version must be submitted to `microsoft/winget-pkgs` by hand |
 | Scoop | Clone `fasterinnerlooper/scoop-bucket`, copy `bucket/mdterm.json`, push | `SCOOP_BUCKET_TOKEN` (#71 → `SCOOP_DEPLOY_KEY`) | Token fails auth; #71 switches to the bucket deploy key |
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
-| Snap Store | `snapcore/action-build` + `action-publish`, `stable` | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
-| AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 tarball |
-| Homebrew | — | — | Rendered only. Not published: no `homebrew-tap` repo exists |
+| Snap Store | `snapcore/action-build` + `action-publish`, `stable`; one leg each on `ubuntu-latest` (amd64) and `ubuntu-24.04-arm` (arm64) | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
+| AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Binary package from the linux-x64 (`x86_64`) and linux-arm64 (`aarch64`) tarballs |
+| Homebrew | Clone `fasterinnerlooper/homebrew-tap`, copy `Formula/mdterm.rb`, push | `HOMEBREW_TAP_DEPLOY_KEY` | Source formula; builds with `dotnet@9` at install time. Skipped until the tap repo and its deploy key exist |
 
 ### Packaging templates
 
@@ -186,7 +186,9 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 |---|---|
 | `VERSION_PLACEHOLDER` | version without `v` |
 | `SHA256_WIN_PLACEHOLDER` | `mdterm-win-x64.zip` |
+| `SHA256_WIN_ARM64_PLACEHOLDER` | `mdterm-win-arm64.zip` |
 | `SHA256_LINUX_PLACEHOLDER` | `mdterm-linux-x64.tar.gz` |
+| `SHA256_LINUX_ARM64_PLACEHOLDER` | `mdterm-linux-arm64.tar.gz` |
 | `SHA256_X64_PLACEHOLDER` | `mdterm-osx-x64.tar.gz` |
 | `SHA256_ARM64_PLACEHOLDER` | `mdterm-osx-arm64.tar.gz` |
 | `SHA256_PLACEHOLDER` | source tarball `archive/refs/tags/vX.Y.Z.tar.gz` (Homebrew) |
@@ -199,7 +201,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`). Defined but unreferenced: `HOMEBREW_TAP_TOKEN`, `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`), `HOMEBREW_TAP_DEPLOY_KEY` (not yet created). Defined but unreferenced: `HOMEBREW_TAP_TOKEN` (superseded by the deploy key), `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
@@ -222,4 +224,4 @@ Verified 2026-12-01.
 2. **Package managers are behind.** `v1.3.4`–`v1.3.6` were cut by the old auto-tag flow, whose publish job failed, so no channel received them. The first release-please release (`1.3.7`, Release PR #66) is the first end-to-end run of the new pipeline.
 3. **Winget package doesn't exist yet.** The first submission to `microsoft/winget-pkgs` is manual.
 4. **The Release PR changelog lists #64 twice.** #64 was merge-committed rather than squashed, so release-please counted both the branch commit and the merge. Edit the Release PR body if you want it clean; it won't recur under squash-only.
-5. Homebrew is still unpublished, and Snap still has no credentials.
+5. Homebrew publishing is wired up but skipped until `fasterinnerlooper/homebrew-tap` and `HOMEBREW_TAP_DEPLOY_KEY` exist, and Snap still has no credentials.

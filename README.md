@@ -13,6 +13,7 @@ Render Markdown files as styled terminal output.
 
 - Parses Markdown with Markdig and AngleSharp.
 - Renders headings, paragraphs, links, code blocks, tables, and lists.
+- Renders `$...$` and `$$...$$` math as Unicode text (`$\alpha^2 \leq \beta_i$` → `α² ≤ βᵢ`): Greek letters, common operators, `\frac`, `\sqrt`, `\mathbb` and the super/subscripts Unicode has glyphs for. Anything else is shown as its LaTeX source, in grey.
 - Generates a table of contents from document headings.
 - Uses a pager when available so long output is easier to browse.
 - Ships release artifacts for Windows, Linux, and macOS.
@@ -33,7 +34,7 @@ Render Markdown files as styled terminal output.
 
 ### Download a release
 
-Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest).
+Download a prebuilt archive from the [latest release](https://github.com/fasterinnerlooper/mdterm/releases/latest). Archives exist for `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `linux-musl-x64`, `linux-musl-arm64`, `osx-x64` and `osx-arm64`. The `linux-musl-*` builds are for Alpine and other musl distributions and need `apk add libstdc++ libgcc icu-libs`.
 
 ### Package manager commands
 
@@ -44,6 +45,7 @@ winget install fasterinnerlooper.mdterm
 choco install mdterm
 scoop bucket add fasterinnerlooper https://github.com/fasterinnerlooper/scoop-bucket
 scoop install mdterm
+brew install fasterinnerlooper/tap/mdterm
 paru -S mdterm
 # or
 yay -S mdterm
@@ -64,9 +66,9 @@ Pass the path to a Markdown file and mdterm will render it directly in your term
 
 To render Markdown from a pipeline, pass `-` as the file, or omit the file while stdin is piped in. Run on a terminal with no file, mdterm prints usage instead of waiting for input. Piped input is read as UTF-8, is treated as untrusted exactly like a file, and resolves relative image paths against the current directory. Paging still works: the pager reads its keys from the terminal, not from the pipe. Windows PowerShell 5.1 encodes text piped to programs as ASCII, so non-ASCII characters arrive as `?` (mdterm says so on stderr when it spots this); run `$OutputEncoding = [Text.UTF8Encoding]::new()` first, or use PowerShell 7, which needs nothing.
 
-Images that sit on their own line are drawn in the terminal when [chafa](https://hpjansson.org/chafa/) is on your `PATH` (`winget install hpjansson.Chafa`, `brew install chafa`, `pacman -S chafa`). Only local files are rendered; remote images, and images mixed into text, stay as `[image: alt]` placeholders. `--images auto` (the default) renders only when writing to a terminal, `--images on` also renders into redirected output, and `--images off` disables it.
+Images that sit on their own line are drawn in the terminal when [chafa](https://hpjansson.org/chafa/) is on your `PATH` (`winget install hpjansson.Chafa`, `brew install chafa`, `pacman -S chafa`). Only local files are rendered; remote images, and images mixed into text, stay as `[image: alt]` placeholders. `--images auto` (the default) renders only when writing to a terminal, `--images on` also renders into redirected output, and `--images off` disables it. If the installed chafa can't handle the options mdterm uses, mdterm says so once, after the output, and shows placeholders.
 
-```` ```mermaid ```` blocks are drawn as text diagrams when [merman-cli](https://github.com/Latias94/merman) is on your `PATH` ([prebuilt releases](https://github.com/Latias94/merman/releases), or `cargo install merman-cli`). A diagram too wide for the terminal is drawn in a compact layout and, for a left-to-right flowchart, top-down; if it still doesn't fit, or merman can't render it, the source is shown. `--diagrams auto|on|off` works like `--images`.
+```` ```mermaid ```` blocks are drawn as text diagrams when [merman-cli](https://github.com/Latias94/merman) is on your `PATH` ([prebuilt releases](https://github.com/Latias94/merman/releases), or `cargo install merman-cli`). A diagram too wide for the terminal is drawn in a compact layout and, for a left-to-right flowchart, top-down; if it still doesn't fit, or merman can't render it, the source is shown. `--diagrams auto|on|off` works like `--images`. If the installed merman-cli can't handle the options mdterm uses, mdterm says so once, after the output, and shows the source.
 
 Output longer than one screen goes through a pager (`less -R`). Windows has no default pager; the terminal's scrollback serves instead. Set `MDTERM_PAGER` or `PAGER` to choose one, or pass `--no-pager` to write straight to stdout. A pager path containing spaces, such as Git for Windows' `C:\Program Files\Git\usr\bin\less.exe`, works with or without quotes. Paging is skipped automatically when output is redirected. A bare pager name is looked up on `PATH` only, never in the current directory, so a repository can't plant its own `less`.
 
