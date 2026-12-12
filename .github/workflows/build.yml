@@ -56,6 +56,20 @@ jobs:
       - name: Test
         run: dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 
+      # Same publish as release.yml. Trimming can drop code reached only by
+      # reflection, so a trim warning fails here and the trimmed binary must
+      # render a document end to end, not just pass the in-process tests.
+      - name: Publish (trimmed)
+        run: dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o ./publish
+
+      - name: Smoke-test trimmed binary
+        shell: pwsh
+        run: |
+          $out = ./publish/mdterm --no-pager sample.md | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "mdterm exited $LASTEXITCODE" }
+          # The figlet heading proves the embedded fonts survived trimming.
+          if ($out -notmatch '\|_\|') { throw "No figlet heading in output:`n$out" }
+
   # No hosted musl runner exists, so build and test inside Alpine on the runner
   # of the matching architecture. `docker run` rather than a job `container:`
   # keeps checkout on the host, so no JavaScript action has to run in Alpine.
@@ -85,4 +99,8 @@ jobs:
               apk add --no-cache -q chafa
               dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
               dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
+              # Trimmed publish and smoke render, as in the build job above.
+              dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o /tmp/publish
+              /tmp/publish/mdterm --no-pager sample.md > /tmp/sample.txt
+              grep -qF "|_|" /tmp/sample.txt || { cat /tmp/sample.txt; echo "No figlet heading in output"; exit 1; }
             '
