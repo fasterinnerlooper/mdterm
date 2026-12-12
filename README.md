@@ -6,6 +6,7 @@
 [![Chocolatey](https://img.shields.io/badge/chocolatey-mdterm-80b5e3?logo=chocolatey&logoColor=white)](https://community.chocolatey.org/packages/mdterm)
 [![Scoop](https://img.shields.io/badge/scoop-mdterm-00b1e7)](https://github.com/fasterinnerlooper/scoop-bucket)
 [![AUR](https://img.shields.io/badge/AUR-mdterm-1793d1?logo=arch-linux&logoColor=white)](https://aur.archlinux.org/packages/mdterm)
+[![NuGet](https://img.shields.io/badge/nuget-mdterm-004880?logo=nuget&logoColor=white)](https://www.nuget.org/packages/mdterm)
 
 Render Markdown files as styled terminal output.
 
@@ -50,6 +51,17 @@ paru -S mdterm
 # or
 yay -S mdterm
 ```
+
+### .NET global tool
+
+With the [.NET 9 runtime](https://dotnet.microsoft.com/download/dotnet/9.0) or later installed, on any OS:
+
+```bash
+dotnet tool install -g mdterm
+dotnet tool update -g mdterm
+```
+
+This installs the framework-dependent build (about 1 MB) instead of the self-contained binary.
 
 ## Usage
 

@@ -350,6 +350,35 @@ jobs:
           snap: ${{ steps.snap_build.outputs.snap }}
           release: stable
 
+  # .NET global tool (`dotnet tool install -g mdterm`). Framework-dependent,
+  # packed from source, so it needs only the tag, not the build artifacts.
+  nuget:
+    needs: resolve
+    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.NUGET_API_KEY != ''
+        with:
+          ref: ${{ needs.resolve.outputs.tag }}
+      - name: Setup .NET
+        if: env.NUGET_API_KEY != ''
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "9.0.x"
+      - name: Pack tool
+        if: env.NUGET_API_KEY != ''
+        run: dotnet pack MdTerm.csproj -c Release -p:Version="$VERSION" -p:ContinuousIntegrationBuild=true -o ./nupkg
+      # --skip-duplicate keeps a workflow_dispatch rerun of a published tag green.
+      - name: Publish to nuget.org
+        if: env.NUGET_API_KEY != ''
+        run: dotnet nuget push "./nupkg/mdterm.${VERSION}.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
+
   aur:
     needs: [resolve, upload-assets]
     if: ${{ !cancelled() && needs.upload-assets.result == 'success' }}
