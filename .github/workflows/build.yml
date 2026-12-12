@@ -46,6 +46,10 @@ jobs:
             runtime: osx-x64
           - os: macos-latest
             runtime: osx-arm64
+          - os: windows-11-arm
+            runtime: win-arm64
+          - os: ubuntu-24.04-arm
+            runtime: linux-arm64
 
     runs-on: ${{ matrix.os }}
 
@@ -70,3 +74,34 @@ jobs:
 
       - name: Test
         run: dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
+
+  # No hosted musl runner exists, so build and test inside Alpine on the runner
+  # of the matching architecture. `docker run` rather than a job `container:`
+  # keeps checkout on the host, so no JavaScript action has to run in Alpine.
+  build-musl:
+    permissions:
+      contents: read
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            runtime: linux-musl-x64
+          - os: ubuntu-24.04-arm
+            runtime: linux-musl-arm64
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Alpine's chafa (community repo) exercises the real image path, as on glibc Linux.
+      - name: Build and test in Alpine
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src -e MDTERM_REQUIRE_CHAFA=1 \
+            mcr.microsoft.com/dotnet/sdk:9.0-alpine sh -euc '
+              apk add --no-cache -q chafa
+              dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
+              dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
+            '

@@ -21,21 +21,42 @@ public sealed class DiagramTests
         }
     }
 
-    /// <summary>Stands in for merman-cli: answers each call from the source it was sent.</summary>
+    /// <summary>
+    /// Stands in for merman-cli: answers each render call from the source it was sent. The probe (the
+    /// first call) and <c>--version</c> are answered separately and not recorded in <see cref="Args"/>.
+    /// </summary>
     private sealed class FakeMerman(Func<string, string?> respond)
     {
         public FakeMerman(string? stdout) : this(_ => stdout) { }
 
         public List<string[]> Args { get; } = [];
         public List<string> Sources { get; } = [];
+        public List<string[]> ProbeArgs { get; } = [];
+        public string? ProbeOutput { get; set; } = "A --> B";
+        public string? VersionOutput { get; set; } = "merman-cli 0.12.1";
 
-        public MermanRenderer Renderer => new((args, stdin) =>
+        public MermanRenderer Renderer => RendererWith(null);
+
+        public MermanRenderer RendererWith(TextWriter? diagnostics) => new((args, stdin) =>
         {
-            Args.Add(args.ToArray());
-            var source = Encoding.UTF8.GetString(stdin);
+            var list = args.ToArray();
+            if (list is ["--version"])
+                return VersionOutput;
+
+            // The renderer always probes before its first real call, so the first call is the probe.
+            // Matching on the source instead would swallow a test that renders the same text.
+            var source = Encoding.UTF8.GetString(stdin!);
+            if (ProbeArgs.Count == 0)
+            {
+                Assert.Equal(MermanRenderer.ProbeSource, source);
+                ProbeArgs.Add(list);
+                return ProbeOutput;
+            }
+
+            Args.Add(list);
             Sources.Add(source);
             return respond(source);
-        });
+        }, @"C:\tools\merman-cli.exe", diagnostics);
     }
 
     [Fact]
@@ -172,6 +193,7 @@ public sealed class DiagramTests
 
         Assert.Null(merman.Renderer.Render(language, source, maxColumns, unicode: true));
         Assert.Empty(merman.Args);
+        Assert.Empty(merman.ProbeArgs);
     }
 
     [Fact]
@@ -181,6 +203,58 @@ public sealed class DiagramTests
 
         Assert.Null(merman.Renderer.Render("mermaid", "graph TD\n" + new string('A', 64 * 1024), 80, unicode: true));
         Assert.Empty(merman.Args);
+        Assert.Empty(merman.ProbeArgs);
+    }
+
+    [Fact]
+    public void Merman_IncompatibleBuild_WarnsOnceAndShowsSource()
+    {
+        var merman = new FakeMerman("drawn") { ProbeOutput = null, VersionOutput = "merman-cli 0.9.4" };
+        var diagnostics = new StringWriter();
+        var renderer = merman.RendererWith(diagnostics);
+
+        Assert.Null(renderer.Render("mermaid", "graph LR\nA-->B", 80, unicode: true));
+        Assert.Null(renderer.Render("mermaid", "graph LR\nC-->D", 80, unicode: true));
+
+        // No render call and no top-down retry once the probe has failed.
+        Assert.Empty(merman.Args);
+        var line = Assert.Single(diagnostics.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("merman-cli 0.9.4", line);
+        Assert.Contains(@"C:\tools\merman-cli.exe", line);
+        Assert.Contains("showing diagram source", line);
+        Assert.Contains("cargo install merman-cli", line);
+    }
+
+    [Fact]
+    public void Merman_ProbePassesOnce_AcrossBlocks()
+    {
+        var merman = new FakeMerman("drawn");
+        var renderer = merman.Renderer;
+
+        for (var i = 0; i < 3; i++)
+            Assert.Equal("drawn", renderer.Render("mermaid", $"graph TD\nA{i}-->B", 80, unicode: true));
+
+        Assert.Single(merman.ProbeArgs);
+        Assert.Equal(3, merman.Args.Count);
+    }
+
+    [Fact]
+    public void Merman_ProbeSource_UsesNewlineForm()
+    {
+        // "graph TD;" leans on optional grammar; a build that rejects it would be flagged as broken.
+        Assert.Equal("graph TD\nA-->B", MermanRenderer.ProbeSource);
+    }
+
+    [Fact]
+    public void Merman_ProbeUsesRenderFlags()
+    {
+        var merman = new FakeMerman("drawn");
+
+        merman.Renderer.Render("mermaid", "graph TD", 80, unicode: true);
+
+        var probe = Assert.Single(merman.ProbeArgs);
+        Assert.Equal(MermanRenderer.Arguments(40, unicode: false), probe);
+        Assert.Contains("--ascii-overflow", probe);
     }
 
     [Theory]
