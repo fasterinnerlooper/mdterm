@@ -45,6 +45,7 @@ winget install fasterinnerlooper.mdterm
 choco install mdterm
 scoop bucket add fasterinnerlooper https://github.com/fasterinnerlooper/scoop-bucket
 scoop install mdterm
+brew install fasterinnerlooper/tap/mdterm
 paru -S mdterm
 # or
 yay -S mdterm
