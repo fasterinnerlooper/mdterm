@@ -21,6 +21,25 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <!-- `dotnet pack` builds the framework-dependent global tool for nuget.org
+       (`dotnet tool install -g mdterm`). Only pack reads these, so the
+       self-contained single-file `dotnet publish -r <rid>` is unaffected.
+       The package version is $(Version), which release-please bumps above. -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mdterm</ToolCommandName>
+    <PackageId>mdterm</PackageId>
+    <Authors>fasterinnerlooper</Authors>
+    <Description>Render Markdown files as styled terminal output: FIGlet headings, tables, code blocks, a table of contents, and optional images and Mermaid diagrams.</Description>
+    <PackageTags>markdown;terminal;cli;viewer;tui;console</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/fasterinnerlooper/mdterm</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/fasterinnerlooper/mdterm</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>https://github.com/fasterinnerlooper/mdterm/blob/main/CHANGELOG.md</PackageReleaseNotes>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="AngleSharp" Version="1.11.0" />
     <PackageReference Include="Markdig" Version="1.6.0" />
@@ -36,6 +55,7 @@
        the single-file bundle so users can read them. -->
   <ItemGroup>
     <None Include="LICENSE;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
