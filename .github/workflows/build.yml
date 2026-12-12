@@ -86,3 +86,37 @@ jobs:
               dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
               dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
             '
+
+  # Release binaries must start without ICU (InvariantGlobalization in MdTerm.csproj).
+  # Plain alpine and debian-slim ship no libicu, so a binary that needs it crashes here.
+  run-without-icu:
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Publish as released
+        run: |
+          for rid in linux-x64 linux-musl-x64; do
+            dotnet publish MdTerm.csproj -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o "publish/$rid"
+          done
+
+      - name: Render sample.md without ICU
+        run: |
+          set -euo pipefail
+          check='
+            if find / -name "libicu*" -not -path "/src/*" 2>/dev/null | grep -q .; then echo "image has ICU"; exit 1; fi
+            ./publish/$RID/mdterm sample.md > /tmp/out
+            test -s /tmp/out
+            echo "$RID: rendered $(wc -l < /tmp/out) lines"
+          '
+          docker run --rm -v "$PWD:/src:ro" -w /src -e RID=linux-x64 debian:bookworm-slim sh -euc "$check"
+          docker run --rm -v "$PWD:/src:ro" -w /src -e RID=linux-musl-x64 alpine:3.21 sh -euc "apk add --no-cache -q libstdc++ libgcc; $check"
