@@ -1,0 +1,13 @@
+<Project>
+
+  <!-- Analyzer gates shared by MdTerm.csproj and the test project. IDE style rules (.editorconfig)
+       are checked by the CI `lint` job (dotnet format), not the build. -->
+  <PropertyGroup>
+    <!-- Pinned to the SDK major in global.json so an SDK update can't add new rules on its own. -->
+    <AnalysisLevel>9.0-recommended</AnalysisLevel>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- A newly published package advisory shouldn't break unrelated PRs; Dependabot handles those. -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+  </PropertyGroup>
+
+</Project>

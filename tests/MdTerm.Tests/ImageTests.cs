@@ -138,8 +138,8 @@ public sealed class ImageTests : IDisposable
     {
         var lines = RenderHelper.Lines(await RenderHelper.RenderAsync("[![one](a.png)![two](b.png)](https://example.ca)", new FakeImageRenderer("AB\n")));
 
-        Assert.Contains(lines, l => l.EndsWith("one · links to https://example.ca"));
-        Assert.Contains(lines, l => l.EndsWith("two · links to https://example.ca"));
+        Assert.Contains(lines, l => l.EndsWith("one · links to https://example.ca", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.EndsWith("two · links to https://example.ca", StringComparison.Ordinal));
     }
 
     [Fact]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using AngleSharp.Dom;
 using Spectre.Console;
@@ -22,12 +23,12 @@ public sealed class HeadingRenderer : INodeRenderer
 
     public bool CanRender(INode node)
         => node is IElement el && el.TagName.StartsWith('H')
-           && int.TryParse(el.TagName.Substring(1), out _);
+           && int.TryParse(el.TagName.AsSpan(1), out _);
 
     public void Render(INode node)
     {
         var el = (IElement)node;
-        var level = int.Parse(el.TagName.Substring(1));
+        var level = int.Parse(el.TagName.AsSpan(1), CultureInfo.InvariantCulture);
         var text = el.TextContent.EscapeMarkup();
 
         switch (level)

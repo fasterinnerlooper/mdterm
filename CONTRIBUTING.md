@@ -15,11 +15,22 @@ dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 dotnet run --project MdTerm.csproj -- sample.md
 ```
 
+## Linting
+
+`.editorconfig` defines the code style; `Directory.Build.props` turns on the `9.0-recommended` analyzers and makes their warnings build errors. CI's `lint` job runs the same check as:
+
+```powershell
+dotnet format mdterm.sln --verify-no-changes
+```
+
+Drop `--verify-no-changes` to apply the fixes. Run `dotnet format mdterm.sln whitespace`, `style` or `analyzers` to limit it to one pass.
+
 ## CI commands
 
 The main CI workflow uses these commands:
 
 ```bash
+dotnet format mdterm.sln --verify-no-changes
 dotnet build MdTerm.csproj -c Release -r <runtime>
 dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 ```

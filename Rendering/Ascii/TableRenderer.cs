@@ -25,8 +25,8 @@ public sealed class TableRenderer : INodeRenderer
 
         // IHtmlTableElement.Rows covers thead/tbody/tfoot and bare <tr> children, but not nested tables.
         // Header: <thead>'s first row; otherwise a leading th-only row, if present.
-        var headerRow = el.Head?.Rows.FirstOrDefault();
-        if (headerRow == null && el.Rows.FirstOrDefault() is { } first
+        var headerRow = el.Head?.Rows is { Length: > 0 } headRows ? headRows[0] : null;
+        if (headerRow == null && el.Rows is { Length: > 0 } rows && rows[0] is { } first
             && first.Cells.Length > 0 && first.Cells.All(c => c.TagName == "TH"))
         {
             headerRow = first;

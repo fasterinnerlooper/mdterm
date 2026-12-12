@@ -264,7 +264,13 @@ public static class LatexToUnicode
 
     private static string DoubleStruck(char c) => c switch
     {
-        'C' => "ℂ", 'H' => "ℍ", 'N' => "ℕ", 'P' => "ℙ", 'Q' => "ℚ", 'R' => "ℝ", 'Z' => "ℤ",
+        'C' => "ℂ",
+        'H' => "ℍ",
+        'N' => "ℕ",
+        'P' => "ℙ",
+        'Q' => "ℚ",
+        'R' => "ℝ",
+        'Z' => "ℤ",
         >= 'A' and <= 'Z' => char.ConvertFromUtf32(0x1D538 + (c - 'A')),
         >= 'a' and <= 'z' => char.ConvertFromUtf32(0x1D552 + (c - 'a')),
         >= '0' and <= '9' => char.ConvertFromUtf32(0x1D7D8 + (c - '0')),
