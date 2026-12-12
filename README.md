@@ -13,6 +13,7 @@ Render Markdown files as styled terminal output.
 
 - Parses Markdown with Markdig and AngleSharp.
 - Renders headings, paragraphs, links, code blocks, tables, and lists.
+- Renders `$...$` and `$$...$$` math as Unicode text (`$\alpha^2 \leq \beta_i$` → `α² ≤ βᵢ`): Greek letters, common operators, `\frac`, `\sqrt`, `\mathbb` and the super/subscripts Unicode has glyphs for. Anything else is shown as its LaTeX source, in grey.
 - Generates a table of contents from document headings.
 - Uses a pager when available so long output is easier to browse.
 - Ships release artifacts for Windows, Linux, and macOS.
