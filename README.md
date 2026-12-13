@@ -16,6 +16,7 @@ Render Markdown files as styled terminal output.
 
 - Parses Markdown with Markdig and AngleSharp.
 - Renders headings, paragraphs, links, code blocks, tables, and lists.
+- Renders HTML embedded in Markdown: `<table>`, `<details>`, headings, lists and line breaks come out formatted, not as raw tags.
 - Renders `$...$` and `$$...$$` math as Unicode text (`$\alpha^2 \leq \beta_i$` → `α² ≤ βᵢ`): Greek letters, common operators, `\frac`, `\sqrt`, `\mathbb` and the super/subscripts Unicode has glyphs for. Anything else is shown as its LaTeX source, in grey.
 - Generates a table of contents from document headings.
 - Uses a pager when available so long output is easier to browse.
@@ -28,6 +29,12 @@ Render Markdown files as styled terminal output.
 ![mdterm rendering overview](docs/images/render-overview.png)
 
 ![mdterm rendering features](docs/images/render-features.png)
+
+### HTML tables
+
+The same section of [delta's README](https://github.com/dandavison/delta/blob/318b10b63febfcf87d0c6b55eb1b530371e7899f/README.md?plain=1#L152-L197), which lays out its captions with HTML tables, in mdterm and in [glow](https://github.com/charmbracelet/glow):
+
+![Three bordered HTML tables in mdterm, above glow 3.1.0 showing the same captions run together without tables](docs/images/html-comparison.png)
 
 ### `mdterm --help`
 
