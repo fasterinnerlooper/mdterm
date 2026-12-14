@@ -110,8 +110,8 @@ internal class Program
         // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
-        var pictures = CreateDiagramPictureRenderer(options, toolNotes);
-        var (images, textImages) = CreateImageRenderers(options, toolNotes);
+        var pictures = CreateDiagramPictureRenderer(options, baseDirectory, toolNotes);
+        var (images, textImages) = CreateImageRenderers(options, baseDirectory, toolNotes);
         var diagrams = CreateDiagramRenderer(options, toolNotes);
         var renderer = RendererFactory.Create(options.Mode, images, diagrams, pictures);
 
@@ -165,7 +165,7 @@ internal class Program
     /// The renderer to use, and the text-only one (chafa, or null for placeholders) that stands in
     /// for it when output goes through a pager.
     /// </returns>
-    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options, TextWriter notes)
+    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options, string baseDirectory, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
