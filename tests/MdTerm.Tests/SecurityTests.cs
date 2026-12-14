@@ -32,6 +32,9 @@ public partial class SecurityTests
         "carriage\u000dreturn overwrite",
         "backspace\u0008\u0008\u0008 hide",
         "<span>raw html &#27;[2J</span>",
+        "inline <script>&#27;[2J</script>",
+        "<script>block &#27;[2J &#155;2J</script>",
+        "Term &#27;[2J\n: Definition &#27;[2J",
     };
 
     [Theory]

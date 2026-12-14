@@ -46,7 +46,8 @@ public sealed class InlineMarkupRenderer
             case "A":
                 return Link(el.GetAttribute("href"), RenderChildren(el));
             case "BR":
-                return "\n";
+                // Markdig writes a hard break as "<br />\n"; that newline is already in the next text node.
+                return el.NextSibling is IText next && next.Data.StartsWith('\n') ? "" : "\n";
             case "IMG":
                 return ImagePlaceholder(el.GetAttribute("alt"));
             case "INPUT" when string.Equals(el.GetAttribute("type"), "checkbox", StringComparison.OrdinalIgnoreCase):

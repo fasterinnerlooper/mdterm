@@ -53,9 +53,10 @@ public sealed class BlockquoteRenderer : INodeRenderer
             {
                 lines.AddRange(BuildLines(child, bar));
             }
-            else if (child.TagName == "UL" || child.TagName == "OL")
+            else if (ListRenderer.IsList(child))
             {
-                lines.AddRange(_lists.BuildLines(child, depth: 0).Select(l => bar + l.TrimStart()));
+                // Drop only the list's base indent; deeper levels keep theirs.
+                lines.AddRange(_lists.BuildLines(child, depth: 0).Select(l => bar + l[ListRenderer.BaseIndent..]));
             }
             else if (DisplayMathRenderer.IsDisplayMath(child))
             {
