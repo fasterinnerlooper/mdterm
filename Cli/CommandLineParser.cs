@@ -4,6 +4,8 @@ namespace MdTerm.Cli;
 
 public sealed class CommandLineParser
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static",
+        Justification = "Kept an instance method so Program and tests construct a parser; making it static only churns call sites.")]
     public CliOptions Parse(string[] args)
     {
         bool showHelp = false;
@@ -100,7 +102,7 @@ public sealed class CommandLineParser
         if (Enum.TryParse<DiagramMode>(value, ignoreCase: true, out var diagrams) && Enum.IsDefined(diagrams))
             return diagrams;
 
-        errors.Add($"Unknown diagrams value: {value} (expected auto, on or off)");
+        errors.Add($"Unknown diagrams value: {value} (expected auto, on, off or graphics)");
         return DiagramMode.Auto;
     }
 }

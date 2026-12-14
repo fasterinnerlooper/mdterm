@@ -1,3 +1,4 @@
+using System.Globalization;
 using AngleSharp;
 using AngleSharp.Dom;
 using Markdig;
@@ -55,7 +56,7 @@ public sealed class HtmlMarkdownParser : IMarkdownParser
 
         foreach (var h in headings)
         {
-            var level = int.Parse(h.TagName.Substring(1)) - 1;
+            var level = int.Parse(h.TagName.AsSpan(1), CultureInfo.InvariantCulture) - 1;
             counters[level]++;
             for (int i = level + 1; i < counters.Length; i++)
                 counters[i] = 0;

@@ -10,7 +10,10 @@
     <Nullable>enable</Nullable>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <DebugType>none</DebugType>
-    <Version>1.4.0</Version> <!-- x-release-please-version -->
+    <!-- No ICU at runtime: the binary runs on Alpine, slim containers and Linuxbrew without libicu.
+         Keep in step with tests/MdTerm.Tests/MdTerm.Tests.csproj, whose host runs the tests. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <Version>1.5.0</Version> <!-- x-release-please-version -->
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <!-- SignPath metadata restrictions check these PE headers on the signed exe:
@@ -21,8 +24,27 @@
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
+  <!-- `dotnet pack` builds the framework-dependent global tool for nuget.org
+       (`dotnet tool install -g mdterm`). Only pack reads these, so the
+       self-contained single-file `dotnet publish -r <rid>` is unaffected.
+       The package version is $(Version), which release-please bumps above. -->
+  <PropertyGroup>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mdterm</ToolCommandName>
+    <PackageId>mdterm</PackageId>
+    <Authors>fasterinnerlooper</Authors>
+    <Description>Render Markdown files as styled terminal output: FIGlet headings, tables, code blocks, a table of contents, and optional images and Mermaid diagrams.</Description>
+    <PackageTags>markdown;terminal;cli;viewer;tui;console</PackageTags>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl>https://github.com/fasterinnerlooper/mdterm</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/fasterinnerlooper/mdterm</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageReleaseNotes>https://github.com/fasterinnerlooper/mdterm/blob/main/CHANGELOG.md</PackageReleaseNotes>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="AngleSharp" Version="1.11.0" />
+    <PackageReference Include="AngleSharp" Version="1.11.1" />
     <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Spectre.Console" Version="0.57.2" />
     <PackageReference Include="StbImageSharp" Version="2.30.16" />
@@ -37,6 +59,7 @@
        the single-file bundle so users can read them. -->
   <ItemGroup>
     <None Include="LICENSE;THIRD-PARTY-NOTICES.md" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Include="README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>

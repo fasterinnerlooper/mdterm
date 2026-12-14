@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 
 namespace MdTerm.Rendering.Images;
 
@@ -36,12 +35,12 @@ public static class WindowsTerminalProbe
 
             // Under Windows Terminal the console window is a PseudoConsoleWindow owned by its top-level window.
             var owner = GetAncestor(console, GA_ROOTOWNER);
-            var name = new StringBuilder(64);
-            if (owner == IntPtr.Zero || GetClassName(owner, name, name.Capacity) == 0
-                || name.ToString() != HostingWindowClass)
+            var name = new char[64];
+            var nameLength = owner == IntPtr.Zero ? 0 : GetClassName(owner, name, name.Length);
+            if (nameLength == 0 || new string(name, 0, nameLength) != HostingWindowClass
+                || GetWindowThreadProcessId(owner, out var pid) == 0)
                 return null;
 
-            GetWindowThreadProcessId(owner, out var pid);
             return new WindowsTerminalHost(ReadVersion(pid));
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException)
@@ -58,12 +57,12 @@ public static class WindowsTerminalProbe
 
         try
         {
-            var path = new StringBuilder(1024);
-            var length = (uint)path.Capacity;
+            var path = new char[1024];
+            var length = (uint)path.Length;
             if (!QueryFullProcessImageName(process, 0, path, ref length))
                 return null;
 
-            var info = FileVersionInfo.GetVersionInfo(path.ToString());
+            var info = FileVersionInfo.GetVersionInfo(new string(path, 0, (int)length));
             // Major and minor only: the build part follows the Windows Terminal package's own numbering.
             return info.FileMajorPart > 0 || info.FileMinorPart > 0
                 ? new Version(info.FileMajorPart, info.FileMinorPart)
@@ -86,7 +85,7 @@ public static class WindowsTerminalProbe
     private static extern IntPtr GetAncestor(IntPtr window, uint flags);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr window, StringBuilder name, int capacity);
+    private static extern int GetClassName(IntPtr window, char[] name, int capacity);
 
     [DllImport("user32.dll")]
     private static extern uint GetWindowThreadProcessId(IntPtr window, out uint processId);
@@ -95,7 +94,7 @@ public static class WindowsTerminalProbe
     private static extern IntPtr OpenProcess(uint access, bool inheritHandle, uint processId);
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, StringBuilder name, ref uint size);
+    private static extern bool QueryFullProcessImageName(IntPtr process, uint flags, char[] name, ref uint size);
 
     [DllImport("kernel32.dll")]
     private static extern bool CloseHandle(IntPtr handle);

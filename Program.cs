@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
@@ -5,8 +7,6 @@ using MdTerm.Rendering;
 using MdTerm.Rendering.Diagrams;
 using MdTerm.Rendering.Images;
 using Spectre.Console;
-using System.Diagnostics;
-using System.Text;
 
 namespace MdTerm;
 
@@ -80,9 +80,14 @@ internal class Program
         // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
+        var pictures = CreateDiagramPictureRenderer(options, toolNotes);
         var (images, textImages) = CreateImageRenderers(options, toolNotes);
         var diagrams = CreateDiagramRenderer(options, toolNotes);
-        var renderer = RendererFactory.Create(options.Mode, images, diagrams);
+        var renderer = RendererFactory.Create(options.Mode, images, diagrams, pictures);
+
+        // less -R passes SGR only: sixel and kitty diagram pictures would arrive as literal ^[P… text.
+        // (Native images need no such rule: they are re-rendered for the pager below.)
+        var pixelGraphics = pictures != null && pictures.Protocol != GraphicsProtocol.Symbols;
 
         void Render(IDocumentRenderer documentRenderer)
         {
@@ -92,7 +97,7 @@ internal class Program
 
         try
         {
-            if (options.NoPager || Console.IsOutputRedirected)
+            if (options.NoPager || Console.IsOutputRedirected || pixelGraphics)
             {
                 Render(renderer);
             }
@@ -103,7 +108,7 @@ internal class Program
                 WriteWithPager(
                     Capture(() => Render(renderer)),
                     () => images is NativeImageRenderer { DrewNative: true }
-                        ? Capture(() => Render(RendererFactory.Create(options.Mode, textImages, diagrams)))
+                        ? Capture(() => Render(RendererFactory.Create(options.Mode, textImages, diagrams, pictures)))
                         : null);
             }
         }
@@ -179,6 +184,7 @@ internal class Program
     private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
+        // Graphics mode falls back to text, so it gets the text renderer as well.
         if (options.Diagrams == DiagramMode.Off
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
@@ -188,6 +194,27 @@ internal class Program
             notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
+    }
+
+    private static IDiagramPictureRenderer? CreateDiagramPictureRenderer(CliOptions options, TextWriter notes)
+    {
+        if (options.Diagrams != DiagramMode.Graphics)
+            return null;
+
+        if (TerminalGraphics.Detect(Environment.GetEnvironmentVariables()) is not { } protocol)
+        {
+            notes.WriteLine(
+                $"mdterm: no sixel or kitty graphics detected (set {TerminalGraphics.OverrideVariable}=sixels|kitty|symbols); drawing diagrams as text.");
+            return null;
+        }
+
+        var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes, protocol, "drawing diagrams as text");
+        var pictures = chafa == null ? null : MermaidPictureRenderer.TryCreate(chafa, protocol, notes);
+        if (pictures == null)
+            notes.WriteLine("mdterm: --diagrams graphics needs merman-cli and chafa on PATH; drawing diagrams as text.");
+
+        return pictures;
     }
 
     private static void TrySetUtf8Output()
@@ -286,23 +313,8 @@ internal class Program
                 UseShellExecute = false
             };
 
-            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
-                && Environment.GetEnvironmentVariable("LESS") == null)
-            {
-                // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-                if (Environment.GetEnvironmentVariable("LESS") == null)
-                    psi.Environment["LESS"] = "-R";
-
-                // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less
-                // treats input as a single-byte charset and box-drawing characters come out as
-                // mojibake like "ÔöÇ". Respect an explicit charset setting.
-                if (Environment.GetEnvironmentVariable("LESSCHARSET") == null
-                    && Environment.GetEnvironmentVariable("LESSCHARDEF") == null)
-                {
-                    psi.Environment["LESSCHARSET"] = "utf-8";
-                }
-            }
+            foreach (var (key, value) in PagerResolver.PagerEnvironment(pager.FileName, Environment.GetEnvironmentVariable))
+                psi.Environment[key] = value;
 
             // If configured anyway, Windows' more.com decodes piped input with the console *input* code page (OEM, e.g.
             // 850), so UTF-8 box-drawing characters come out as "ÔöÇ". Switch it to UTF-8 while the

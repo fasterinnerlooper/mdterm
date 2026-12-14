@@ -11,6 +11,25 @@ on:
 permissions: {}
 
 jobs:
+  # Formatting, IDE style rules (.editorconfig) and analyzers. Separate from the build matrix:
+  # line endings are LF here, matching what git stores.
+  lint:
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Check formatting, style and analyzers
+        run: dotnet format mdterm.sln --verify-no-changes
+
   build:
     permissions:
       contents: read
@@ -41,6 +60,15 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
+          cache: true
+          cache-dependency-path: |
+            packages.lock.json
+            tests/MdTerm.Tests/packages.lock.json
+
+      # The cache key is the lock files' hash, so fail if they are stale. RID-less:
+      # the lock files carry no RID sections, so the -r build below restores unlocked.
+      - name: Restore
+        run: dotnet restore mdterm.sln --locked-mode
 
       - name: Build
         run: dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
@@ -55,6 +83,20 @@ jobs:
 
       - name: Test
         run: dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
+
+      # Same publish as release.yml. Trimming can drop code reached only by
+      # reflection, so a trim warning fails here and the trimmed binary must
+      # render a document end to end, not just pass the in-process tests.
+      - name: Publish (trimmed)
+        run: dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o ./publish
+
+      - name: Smoke-test trimmed binary
+        shell: pwsh
+        run: |
+          $out = ./publish/mdterm --no-pager sample.md | Out-String
+          if ($LASTEXITCODE -ne 0) { throw "mdterm exited $LASTEXITCODE" }
+          # The figlet heading proves the embedded fonts survived trimming.
+          if ($out -notmatch '\|_\|') { throw "No figlet heading in output:`n$out" }
 
   # No hosted musl runner exists, so build and test inside Alpine on the runner
   # of the matching architecture. `docker run` rather than a job `container:`
@@ -85,4 +127,42 @@ jobs:
               apk add --no-cache -q chafa
               dotnet build MdTerm.csproj -c Release -r ${{ matrix.runtime }}
               dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
+              # Trimmed publish and smoke render, as in the build job above.
+              dotnet publish MdTerm.csproj -c Release -r ${{ matrix.runtime }} --self-contained -p:PublishSingleFile=true -p:PublishTrimmed=true -p:ILLinkTreatWarningsAsErrors=true -o /tmp/publish
+              /tmp/publish/mdterm --no-pager sample.md > /tmp/sample.txt
+              grep -qF "|_|" /tmp/sample.txt || { cat /tmp/sample.txt; echo "No figlet heading in output"; exit 1; }
             '
+
+  # Release binaries must start without ICU (InvariantGlobalization in MdTerm.csproj).
+  # Plain alpine and debian-slim ship no libicu, so a binary that needs it crashes here.
+  run-without-icu:
+    permissions:
+      contents: read
+
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Publish as released
+        run: |
+          for rid in linux-x64 linux-musl-x64; do
+            dotnet publish MdTerm.csproj -c Release -r "$rid" --self-contained -p:PublishSingleFile=true -o "publish/$rid"
+          done
+
+      - name: Render sample.md without ICU
+        run: |
+          set -euo pipefail
+          check='
+            if find / -name "libicu*" -not -path "/src/*" 2>/dev/null | grep -q .; then echo "image has ICU"; exit 1; fi
+            ./publish/$RID/mdterm sample.md > /tmp/out
+            test -s /tmp/out
+            echo "$RID: rendered $(wc -l < /tmp/out) lines"
+          '
+          docker run --rm -v "$PWD:/src:ro" -w /src -e RID=linux-x64 debian:bookworm-slim sh -euc "$check"
+          docker run --rm -v "$PWD:/src:ro" -w /src -e RID=linux-musl-x64 alpine:3.21 sh -euc "apk add --no-cache -q libstdc++ libgcc; $check"

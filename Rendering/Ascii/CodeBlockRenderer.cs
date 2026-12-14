@@ -12,12 +12,19 @@ public sealed class CodeBlockRenderer : INodeRenderer
     // Rounded border plus one column of padding on each side.
     private const int PanelChrome = 4;
 
-    private readonly IDiagramRenderer? _diagrams;
+    // Pictures are indented like standalone images and capped so a tall diagram can't fill pages.
+    private const string PictureIndent = "  ";
+    private const int MaxPictureRows = 40;
 
-    /// <param name="diagrams">Draws diagram blocks (e.g. mermaid); null shows every block as source.</param>
-    public CodeBlockRenderer(IDiagramRenderer? diagrams = null)
+    private readonly IDiagramRenderer? _diagrams;
+    private readonly IDiagramPictureRenderer? _pictures;
+
+    /// <param name="diagrams">Draws diagram blocks (e.g. mermaid) as text; null shows every block as source.</param>
+    /// <param name="pictures">Draws diagram blocks as pictures, ahead of <paramref name="diagrams"/>.</param>
+    public CodeBlockRenderer(IDiagramRenderer? diagrams = null, IDiagramPictureRenderer? pictures = null)
     {
         _diagrams = diagrams;
+        _pictures = pictures;
     }
 
     public int Priority => 85;
@@ -37,6 +44,17 @@ public sealed class CodeBlockRenderer : INodeRenderer
         var source = el.TextContent.TrimEnd('\n');
 
         var profile = AnsiConsole.Console.Profile;
+        if (!string.IsNullOrEmpty(language) && _pictures != null)
+        {
+            var picture = _pictures.Render(language, source, Math.Max(1, profile.Width - PictureIndent.Length),
+                MaxPictureRows, profile.Capabilities.ColorSystem);
+            if (picture != null)
+            {
+                WritePicture(title, picture);
+                return;
+            }
+        }
+
         var diagram = string.IsNullOrEmpty(language)
             ? null
             : _diagrams?.Render(language, source, profile.Width - PanelChrome, profile.Capabilities.Unicode);
@@ -50,5 +68,23 @@ public sealed class CodeBlockRenderer : INodeRenderer
             .Padding(1, 0);
         AnsiConsole.Write(panel);
         AnsiConsole.WriteLine();
+    }
+
+    private static void WritePicture(string title, string picture)
+    {
+        // A panel can't hold raw chafa output (Spectre would measure the escapes as text), so the
+        // picture goes straight to the writer under the same header the panel would have.
+        var console = AnsiConsole.Console;
+        console.MarkupLine($"[bold white on grey19] {title.EscapeMarkup()} [/]");
+
+        var writer = console.Profile.Out.Writer;
+        foreach (var line in picture.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+        {
+            writer.Write(PictureIndent);
+            writer.Write(line);
+            writer.Write(Environment.NewLine);
+        }
+        writer.Flush();
+        console.WriteLine();
     }
 }
