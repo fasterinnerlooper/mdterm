@@ -67,7 +67,7 @@ Strategy pattern (think `IEnumerable<IHandler>` resolved by predicate). Register
 | `HeadingRenderer` | 100 | `H1`–`H6` | H1: `standard` FIGlet + double rule; H2: `small` FIGlet; H3: `mini` FIGlet; H4: bold + underline rule; H5: bold, indented; H6: dim, indented |
 | `ParagraphRenderer` | 90 | `P` | Inline walk: text, `<a>` → Spectre `[link]`, `STRONG/B` → bold, `EM/I` → italic (via `IInlineRenderer`s); other inline elements flattened to text |
 | `CodeBlockRenderer` | 85 | `PRE` | Rounded `Panel` with "Code" header; no syntax highlighting |
-| `ListRenderer` | 80 | `UL`, `OL` | One line per `li` with `*` or `n.` |
+| `ListRenderer` | 80 | `UL`, `OL`, `DL` | One line per `li` with `*` or `n.`; `dt` bold with each `dd` indented under it |
 | `TableRenderer` | 75 | `TABLE` | Spectre `Table`; headers from `thead th`, rows from `tbody tr td` |
 | `TextRenderer` | 10 | text nodes | Trimmed plain text |
 

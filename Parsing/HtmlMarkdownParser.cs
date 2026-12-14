@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using AngleSharp;
 using AngleSharp.Dom;
 using Markdig;
@@ -33,6 +34,9 @@ public sealed class HtmlMarkdownParser : IMarkdownParser
         var context = BrowsingContext.New(Configuration.Default);
         var document = await context.OpenAsync(req => req.Content(html));
 
+        // Must precede sanitising: decoding can produce control characters.
+        DecodeRawTextElements(document);
+
         // Before the TOC is built, so heading text is clean everywhere it is used.
         ControlCharacterSanitizer.Sanitize(document);
 
@@ -43,6 +47,19 @@ public sealed class HtmlMarkdownParser : IMarkdownParser
             Document = document,
             TableOfContents = toc
         };
+    }
+
+    /// <summary>
+    /// Markdig entity-escapes the text between inline raw HTML tags, but HTML parsers don't decode
+    /// entities inside these elements, so <c>&lt;script&gt;"x"&lt;/script&gt;</c> would show as <c>&amp;quot;x&amp;quot;</c>.
+    /// </summary>
+    private static void DecodeRawTextElements(IDocument document)
+    {
+        foreach (var text in document.QuerySelectorAll("script, style, xmp, iframe, noembed, noframes")
+                     .SelectMany(el => el.ChildNodes.OfType<IText>()))
+        {
+            text.Data = WebUtility.HtmlDecode(text.Data);
+        }
     }
 
     private static IReadOnlyList<TocEntry> BuildTableOfContents(IDocument document)

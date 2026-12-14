@@ -145,4 +145,62 @@ public class RendererTests
 
         Assert.Equal(expected, lines);
     }
+
+    [Fact]
+    public async Task DefinitionList_TermThenIndentedDefinition()
+    {
+        var lines = await NonBlankLinesAsync("Format\n: How: `table`, **json** or `raw`.\n\nAlias\n: A short name.\n: A second definition.");
+
+        Assert.Equal(
+            ["  Format", "    How:  table , json or  raw .", "  Alias", "    A short name.", "    A second definition."],
+            lines);
+    }
+
+    [Fact]
+    public async Task DefinitionList_KeepsNestedBlocksUnderTheDefinition()
+    {
+        var lines = await NonBlankLinesAsync("Term\n:   Intro\n\n    - item\n\n    ```\n    code\n    ```");
+
+        Assert.Equal(["  Term", "    Intro", "    * item", "    code"], lines);
+    }
+
+    [Fact]
+    public async Task DefinitionList_InsideQuote_KeepsIndentation()
+    {
+        var lines = await NonBlankLinesAsync("> Term\n> : Meaning");
+
+        Assert.Equal(["  │ Term", "  │   Meaning"], lines);
+    }
+
+    [Fact]
+    public async Task DefinitionList_DivWrappedGroup_IsNotDropped()
+    {
+        var lines = await NonBlankLinesAsync("<dl><div><dt>Term</dt><dd>Meaning</dd></div></dl>");
+
+        Assert.Equal(["  Term", "    Meaning"], lines);
+    }
+
+    [Theory]
+    [InlineData("first\\\nsecond", "  first", "  second")]
+    [InlineData("first  \nsecond", "  first", "  second")]
+    [InlineData("first<br>second", "  first", "  second")]
+    [InlineData("- first\\\n  second", "  * first", "    second")]
+    [InlineData("> first\\\n> second", "  │ first", "  │ second")]
+    public async Task HardBreak_IsOneLineBreak(string markdown, string first, string second)
+    {
+        var lines = RenderHelper.Lines(await RenderHelper.RenderAsync(markdown));
+
+        Assert.Equal(new[] { first, second }, lines.Take(2));
+    }
+
+    [Theory]
+    [InlineData("a <script>alert(\"x\") && 1 < 2</script>", "alert(\"x\") && 1 < 2")]
+    [InlineData("a <style>b > \"c\"</style>", "b > \"c\"")]
+    public async Task RawTextElement_InlineContentIsNotDoubleEscaped(string markdown, string expected)
+    {
+        Assert.Contains(expected, await RenderHelper.RenderAsync(markdown));
+    }
+
+    private static async Task<string[]> NonBlankLinesAsync(string markdown)
+        => RenderHelper.Lines(await RenderHelper.RenderAsync(markdown)).Where(l => l.Trim().Length > 0).ToArray();
 }
