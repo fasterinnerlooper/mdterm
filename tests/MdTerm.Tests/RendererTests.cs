@@ -141,6 +141,8 @@ public class RendererTests
     {
         var lines = Rendering.Ascii.MarkupLines.Split("[bold]a[[b]]\n[red]c[/]\nd[/] e");
 
-        Assert.Equal(new[] { "[bold]a[[b]][/]", "[bold][red]c[/][/]", "[bold]d[/] e" }, lines);
+        string[] expected = ["[bold]a[[b]][/]", "[bold][red]c[/][/]", "[bold]d[/] e"];
+
+        Assert.Equal(expected, lines);
     }
 }

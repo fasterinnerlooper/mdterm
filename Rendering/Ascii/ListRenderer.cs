@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using AngleSharp.Dom;
 using Spectre.Console;
@@ -51,7 +52,7 @@ public sealed class ListRenderer : INodeRenderer
             else if (ordered)
             {
                 marker = $"[cyan]{number}.[/] ";
-                markerWidth = number.ToString().Length + 2;
+                markerWidth = number.ToString(CultureInfo.InvariantCulture).Length + 2;
             }
             else
             {

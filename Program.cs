@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
@@ -5,8 +7,6 @@ using MdTerm.Rendering;
 using MdTerm.Rendering.Diagrams;
 using MdTerm.Rendering.Images;
 using Spectre.Console;
-using System.Diagnostics;
-using System.Text;
 
 namespace MdTerm;
 
