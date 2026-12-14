@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using MdTerm.Cli;
 using MdTerm.Models;
 using MdTerm.Parsing;
@@ -5,8 +7,6 @@ using MdTerm.Rendering;
 using MdTerm.Rendering.Diagrams;
 using MdTerm.Rendering.Images;
 using Spectre.Console;
-using System.Diagnostics;
-using System.Text;
 
 namespace MdTerm;
 
@@ -110,20 +110,37 @@ internal class Program
         // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, baseDirectory, toolNotes), CreateDiagramRenderer(options, toolNotes));
+        var pictures = CreateDiagramPictureRenderer(options, toolNotes);
+        var (images, textImages) = CreateImageRenderers(options, toolNotes);
+        var diagrams = CreateDiagramRenderer(options, toolNotes);
+        var renderer = RendererFactory.Create(options.Mode, images, diagrams, pictures);
 
-        void Render()
+        // less -R passes SGR only: sixel and kitty diagram pictures would arrive as literal ^[P… text.
+        // (Native images need no such rule: they are re-rendered for the pager below.)
+        var pixelGraphics = pictures != null && pictures.Protocol != GraphicsProtocol.Symbols;
+
+        void Render(IDocumentRenderer documentRenderer)
         {
             RenderTableOfContents(parsed.TableOfContents);
-            renderer.RenderBody(parsed.Document);
+            documentRenderer.RenderBody(parsed.Document);
         }
 
         try
         {
-            if (options.NoPager || Console.IsOutputRedirected)
-                Render();
+            if (options.NoPager || Console.IsOutputRedirected || pixelGraphics)
+            {
+                Render(renderer);
+            }
             else
-                WriteWithPager(Render);
+            {
+                // A pager shows graphics sequences as junk (less -R passes colours and OSC 8 only),
+                // so paged output is rendered again with chafa or placeholders.
+                WriteWithPager(
+                    Capture(() => Render(renderer)),
+                    () => images is NativeImageRenderer { DrewNative: true }
+                        ? Capture(() => Render(RendererFactory.Create(options.Mode, textImages, diagrams, pictures)))
+                        : null);
+            }
         }
         catch (Exception ex) when (Environment.GetEnvironmentVariable("MDTERM_DEBUG") is not { Length: > 0 })
         {
@@ -144,23 +161,59 @@ internal class Program
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options, string baseDirectory, TextWriter notes)
+    /// <returns>
+    /// The renderer to use, and the text-only one (chafa, or null for placeholders) that stands in
+    /// for it when output goes through a pager.
+    /// </returns>
+    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
             || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
+            return (null, null);
+
+        // One lookup shared by detection and cell sizing; null off Windows.
+        Func<WindowsTerminalHost?>? windowsTerminal = null;
+        if (OperatingSystem.IsWindows())
+        {
+            var host = new Lazy<WindowsTerminalHost?>(WindowsTerminalProbe.Find);
+            windowsTerminal = () => host.Value;
+        }
+
+        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, notes, windowsTerminal);
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes);
+
+        if (protocol != ImageProtocol.None)
+        {
+            var inWindowsTerminal = ImageProtocolDetector.FindWindowsTerminal(Environment.GetEnvironmentVariable, windowsTerminal) != null;
+            var cell = TerminalCellSize.Resolve(protocol, inWindowsTerminal, TerminalCellSize.Query());
+            return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows, cell), chafa);
+        }
+
+        if (chafa == null && options.Images == ImageMode.On)
+            notes.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");
+
+        return (chafa, chafa);
+    }
+
+    private static int? TerminalRows()
+    {
+        if (Console.IsOutputRedirected)
             return null;
-
-        var images = ChafaImageRenderer.TryCreate(baseDirectory, notes);
-        if (images == null && options.Images == ImageMode.On)
-            notes.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
-
-        return images;
+        try
+        {
+            return Console.WindowHeight > 0 ? Console.WindowHeight : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
+        // Graphics mode falls back to text, so it gets the text renderer as well.
         if (options.Diagrams == DiagramMode.Off
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
@@ -170,6 +223,26 @@ internal class Program
             notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
+    }
+
+    private static IDiagramPictureRenderer? CreateDiagramPictureRenderer(CliOptions options, string baseDirectory, TextWriter notes)
+    {
+        if (options.Diagrams != DiagramMode.Graphics)
+            return null;
+
+        if (TerminalGraphics.Detect(Environment.GetEnvironmentVariables()) is not { } protocol)
+        {
+            notes.WriteLine(
+                $"mdterm: no sixel or kitty graphics detected (set {TerminalGraphics.OverrideVariable}=sixels|kitty|symbols); drawing diagrams as text.");
+            return null;
+        }
+
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes, protocol, "drawing diagrams as text");
+        var pictures = chafa == null ? null : MermaidPictureRenderer.TryCreate(chafa, protocol, notes);
+        if (pictures == null)
+            notes.WriteLine("mdterm: --diagrams graphics needs merman-cli and chafa on PATH; drawing diagrams as text.");
+
+        return pictures;
     }
 
     private static void TrySetUtf8Output()
@@ -213,9 +286,8 @@ internal class Program
         }
     }
 
-    private static void WriteWithPager(Action renderAction)
+    private static string Capture(Action renderAction)
     {
-        // Capture Console output while rendering
         var originalOut = Console.Out;
         var sw = new StringWriter();
         Console.SetOut(sw);
@@ -228,7 +300,13 @@ internal class Program
             Console.SetOut(originalOut);
         }
 
-        var content = sw.ToString();
+        return sw.ToString();
+    }
+
+    /// <param name="content">The rendered document, for the terminal.</param>
+    /// <param name="forPager">Renders it again for a pager, or returns null when <paramref name="content"/> will do.</param>
+    private static void WriteWithPager(string content, Func<string?> forPager)
+    {
         if (string.IsNullOrEmpty(content))
             return;
 
@@ -247,6 +325,8 @@ internal class Program
             return;
         }
 
+        content = forPager() ?? content;
+
         try
         {
             var psi = new ProcessStartInfo
@@ -261,23 +341,8 @@ internal class Program
                 UseShellExecute = false
             };
 
-            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
-                && Environment.GetEnvironmentVariable("LESS") == null)
-            {
-                // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-                if (Environment.GetEnvironmentVariable("LESS") == null)
-                    psi.Environment["LESS"] = "-R";
-
-                // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less
-                // treats input as a single-byte charset and box-drawing characters come out as
-                // mojibake like "ÔöÇ". Respect an explicit charset setting.
-                if (Environment.GetEnvironmentVariable("LESSCHARSET") == null
-                    && Environment.GetEnvironmentVariable("LESSCHARDEF") == null)
-                {
-                    psi.Environment["LESSCHARSET"] = "utf-8";
-                }
-            }
+            foreach (var (key, value) in PagerResolver.PagerEnvironment(pager.FileName, Environment.GetEnvironmentVariable))
+                psi.Environment[key] = value;
 
             // If configured anyway, Windows' more.com decodes piped input with the console *input* code page (OEM, e.g.
             // 850), so UTF-8 box-drawing characters come out as "ÔöÇ". Switch it to UTF-8 while the

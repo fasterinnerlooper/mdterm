@@ -44,8 +44,12 @@ internal static partial class ExternalTool
         return null;
     }
 
-    /// <summary>Runs the tool and returns stdout, or null on failure, non-zero exit or timeout.</summary>
+    /// <summary>Runs the tool and returns stdout as UTF-8 text, or null on failure, non-zero exit or timeout.</summary>
     public static string? Run(string path, IEnumerable<string> args, byte[]? stdin, TimeSpan timeout)
+        => RunBytes(path, args, stdin, timeout) is { } bytes ? new UTF8Encoding(false).GetString(bytes) : null;
+
+    /// <summary>Runs the tool and returns stdout as raw bytes, or null on failure, non-zero exit or timeout.</summary>
+    public static byte[]? RunBytes(string path, IEnumerable<string> args, byte[]? stdin, TimeSpan timeout)
     {
         var psi = new ProcessStartInfo
         {
@@ -53,7 +57,6 @@ internal static partial class ExternalTool
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            StandardOutputEncoding = new UTF8Encoding(false),
             UseShellExecute = false,
             CreateNoWindow = true
         };
@@ -67,7 +70,7 @@ internal static partial class ExternalTool
                 return null;
 
             // Drain both pipes while writing stdin so large input can't deadlock on a full buffer.
-            var stdout = proc.StandardOutput.ReadToEndAsync();
+            var stdout = ReadAllAsync(proc.StandardOutput.BaseStream);
             var stderr = proc.StandardError.ReadToEndAsync();
             try
             {
@@ -93,5 +96,12 @@ internal static partial class ExternalTool
         {
             return null;
         }
+    }
+
+    private static async Task<byte[]> ReadAllAsync(Stream stream)
+    {
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        return buffer.ToArray();
     }
 }
