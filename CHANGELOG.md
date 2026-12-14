@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.6.0](https://github.com/fasterinnerlooper/mdterm/compare/v1.5.0...v1.6.0) (2026-12-14)
+
+
+### Features
+
+* draw images with Kitty, iTerm2 and Sixel graphics so chafa is optional ([#100](https://github.com/fasterinnerlooper/mdterm/issues/100)) ([ece322c](https://github.com/fasterinnerlooper/mdterm/commit/ece322c1cc750101613799afc17f5c117f050694))
+* draw mermaid diagrams as sixel or kitty pictures ([#92](https://github.com/fasterinnerlooper/mdterm/issues/92)) ([7c55613](https://github.com/fasterinnerlooper/mdterm/commit/7c556139d2638ff69db18f965355b55507e9deb0))
+* read the document from stdin ([#99](https://github.com/fasterinnerlooper/mdterm/issues/99)) ([c5becaa](https://github.com/fasterinnerlooper/mdterm/commit/c5becaa6e552e184990ba29600eeb667684480a1))
+
+
+### Bug Fixes
+
+* **aur:** build mdterm from source ([#113](https://github.com/fasterinnerlooper/mdterm/issues/113)) ([5cbd697](https://github.com/fasterinnerlooper/mdterm/commit/5cbd697526e4aedbc9ff6e132a37ce0891108c1d))
+* render definition lists, hard breaks and inline script text correctly ([#115](https://github.com/fasterinnerlooper/mdterm/issues/115)) ([7b5cfd6](https://github.com/fasterinnerlooper/mdterm/commit/7b5cfd69f1b99d2a4b52783ebee1988fc3b005b3))
+* run without ICU on Alpine, slim containers and Linuxbrew ([#110](https://github.com/fasterinnerlooper/mdterm/issues/110)) ([9eed095](https://github.com/fasterinnerlooper/mdterm/commit/9eed095750606e37e81ad1368dc4a2d47d9a3bf4))
+
+
+### Performance Improvements
+
+* trim release binaries, archives ~32 MB to ~7.5 MB ([#106](https://github.com/fasterinnerlooper/mdterm/issues/106)) ([7690def](https://github.com/fasterinnerlooper/mdterm/commit/7690def2ae579333cd7f192264c0375a97232e77))
+
+
+### Dependencies
+
+* Bump AngleSharp, Microsoft.NET.Test.Sdk and xunit.runner.visualstudio ([#109](https://github.com/fasterinnerlooper/mdterm/issues/109)) ([12d98f4](https://github.com/fasterinnerlooper/mdterm/commit/12d98f480bb062e19d9079e6beef28ef9642548f))
+
 ## [1.5.0](https://github.com/fasterinnerlooper/mdterm/compare/v1.4.0...v1.5.0) (2026-12-12)
 
 
