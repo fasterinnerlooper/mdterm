@@ -37,21 +37,42 @@ public sealed class ImageParagraphRenderer : INodeRenderer
                     RenderImage(child, href: null);
                     break;
                 case "A":
-                {
-                    // A picture can't carry an OSC 8 hyperlink, so the target goes on its own line after
-                    // the pictures; placeholders stay clickable themselves.
-                    var href = child.GetAttribute("href");
-                    var anyPicture = false;
                     foreach (var img in child.Children.Where(c => c.TagName == "IMG"))
-                        anyPicture |= RenderImage(img, href);
-                    if (anyPicture && !string.IsNullOrWhiteSpace(href))
-                        AnsiConsole.Console.MarkupLine(Indent + InlineMarkupRenderer.Link(href, href.EscapeMarkup()));
+                        RenderImage(img, child.GetAttribute("href"));
                     break;
-                }
             }
         }
 
         AnsiConsole.Console.WriteLine();
+    }
+
+    /// <summary>
+    /// The line under a drawn picture, like a figcaption: an arrow pointing back up at it, then its
+    /// description and link target. A picture can't carry an OSC 8 hyperlink or be read by a screen
+    /// reader, so this line does both jobs a browser gives the image itself. Null when there's nothing to say.
+    /// </summary>
+    internal static string? Caption(string? alt, string? title, string? href)
+    {
+        var text = Collapse(alt) ?? Collapse(title);
+        var linked = !string.IsNullOrWhiteSpace(href);
+        if (text == null && !linked)
+            return null;
+
+        var arrow = AnsiConsole.Console.Profile.Capabilities.Unicode ? "↑" : "^";
+        var caption = text == null ? $"[dim]{arrow}[/]" : $"[dim]{arrow}[/] [dim italic]{text.EscapeMarkup()}[/]";
+        if (!linked)
+            return caption;
+
+        // Only the target carries the hyperlink, so the label reads as plain text.
+        var label = text == null ? "image links to" : "· links to";
+        return $"{caption} [dim]{label}[/] {InlineMarkupRenderer.Link(href, href!.EscapeMarkup())}";
+    }
+
+    private static string? Collapse(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+        return string.Join(' ', value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>True when <paramref name="el"/> holds at least one image and nothing but images, line
@@ -81,8 +102,7 @@ public sealed class ImageParagraphRenderer : INodeRenderer
         return sawImage;
     }
 
-    /// <returns>True when a picture was drawn, false when the placeholder was shown instead.</returns>
-    private bool RenderImage(IElement img, string? href)
+    private void RenderImage(IElement img, string? href)
     {
         var console = AnsiConsole.Console;
         var maxColumns = Math.Max(1, console.Profile.Width - Indent.Length);
@@ -96,7 +116,7 @@ public sealed class ImageParagraphRenderer : INodeRenderer
         {
             var placeholder = InlineMarkupRenderer.ImagePlaceholder(img.GetAttribute("alt"));
             console.MarkupLine(Indent + (href == null ? placeholder : InlineMarkupRenderer.Link(href, placeholder)));
-            return false;
+            return;
         }
 
         // chafa output is raw ANSI; bypass Spectre's markup and width handling.
@@ -108,6 +128,8 @@ public sealed class ImageParagraphRenderer : INodeRenderer
             writer.Write(Environment.NewLine);
         }
         writer.Flush();
-        return true;
+
+        if (Caption(img.GetAttribute("alt"), img.GetAttribute("title"), href) is { } caption)
+            console.MarkupLine(Indent + caption);
     }
 }

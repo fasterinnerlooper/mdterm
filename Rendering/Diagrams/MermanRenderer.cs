@@ -19,21 +19,39 @@ public sealed partial class MermanRenderer : IDiagramRenderer
     private const int MaxSourceBytes = 64 * 1024;
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(5);
 
-    private readonly Func<IEnumerable<string>, byte[], string?> _run;
+    /// <summary>The diagram the probe asks merman-cli to draw.</summary>
+    internal const string ProbeSource = "graph TD\nA-->B";
+
+    private readonly Func<IEnumerable<string>, byte[]?, string?> _run;
+    private readonly ToolCheck _check;
 
     /// <param name="run">Runs merman-cli with the given arguments and stdin; returns stdout, or null on a non-zero exit.</param>
-    internal MermanRenderer(Func<IEnumerable<string>, byte[], string?> run)
+    /// <param name="toolPath">Where merman-cli was found, for the warning.</param>
+    /// <param name="diagnostics">Receives a one-time warning if the installed merman-cli can't take our options.</param>
+    internal MermanRenderer(Func<IEnumerable<string>, byte[]?, string?> run, string toolPath = "merman-cli", TextWriter? diagnostics = null)
     {
         _run = run;
+        // merman-cli is pre-1.0 and releases often, so a version floor would go stale; the probe
+        // runs the real flags instead.
+        _check = new ToolCheck(
+            () => run(Arguments(40, unicode: false), new UTF8Encoding(false).GetBytes(ProbeSource)) is { } drawn
+                  && drawn.Contains('A') && drawn.Contains('B'),
+            () => run(["--version"], null),
+            version =>
+                $"mdterm: merman-cli {version} ({toolPath}) can't draw diagrams with the options mdterm uses; " +
+                "showing diagram source. Install a newer release: cargo install merman-cli, or " +
+                "https://github.com/Latias94/merman/releases",
+            diagnostics);
     }
 
     /// <summary>Returns a renderer when merman-cli is on PATH, otherwise null.</summary>
-    public static MermanRenderer? TryCreate()
+    /// <param name="diagnostics">Receives a one-time warning if the installed merman-cli can't take our options.</param>
+    public static MermanRenderer? TryCreate(TextWriter? diagnostics = null)
     {
         var path = ExternalTool.FindOnPath("merman-cli");
         return path == null
             ? null
-            : new MermanRenderer((args, stdin) => ExternalTool.Run(path, args, stdin, Timeout));
+            : new MermanRenderer((args, stdin) => ExternalTool.Run(path, args, stdin, Timeout), path, diagnostics);
     }
 
     public string? Render(string language, string source, int maxColumns, bool unicode)
@@ -43,29 +61,34 @@ public sealed partial class MermanRenderer : IDiagramRenderer
             || Encoding.UTF8.GetByteCount(source) > MaxSourceBytes)
             return null;
 
+        if (!_check.Usable)
+            return null;
+
         return RenderOnce(source, maxColumns, unicode)
                ?? (TryFlipToVertical(source) is { } vertical ? RenderOnce(vertical, maxColumns, unicode) : null);
     }
 
+    /// <summary>
+    /// Source goes in on stdin; only fixed flags are passed, and merman stays offline without
+    /// --allow-network. "--ascii-overflow error" makes it exit non-zero rather than print
+    /// something wider than asked for.
+    /// </summary>
+    internal static string[] Arguments(int maxColumns, bool unicode) =>
+    [
+        "render",
+        "--format", unicode ? "unicode" : "ascii",
+        "--ascii-max-width", maxColumns.ToString(CultureInfo.InvariantCulture),
+        "--ascii-layout-profile", "auto",
+        "--ascii-overflow", "error",
+        "--ascii-color", "plain",
+        "--ascii-trim-trailing-spaces",
+        "--output", "-",
+        "-"
+    ];
+
     private string? RenderOnce(string source, int maxColumns, bool unicode)
     {
-        // Source goes in on stdin; only fixed flags are passed, and merman stays offline without
-        // --allow-network. "--ascii-overflow error" makes it exit non-zero rather than print
-        // something wider than asked for.
-        string[] args =
-        [
-            "render",
-            "--format", unicode ? "unicode" : "ascii",
-            "--ascii-max-width", maxColumns.ToString(CultureInfo.InvariantCulture),
-            "--ascii-layout-profile", "auto",
-            "--ascii-overflow", "error",
-            "--ascii-color", "plain",
-            "--ascii-trim-trailing-spaces",
-            "--output", "-",
-            "-"
-        ];
-
-        var output = _run(args, new UTF8Encoding(false).GetBytes(source));
+        var output = _run(Arguments(maxColumns, unicode), new UTF8Encoding(false).GetBytes(source));
         if (string.IsNullOrWhiteSpace(output))
             return null;
 

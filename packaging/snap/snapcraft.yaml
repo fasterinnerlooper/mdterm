@@ -10,6 +10,13 @@ description: |
 grade: stable
 confinement: strict
 
+# One snap per architecture; release.yml builds each on a native runner.
+architectures:
+  - build-on: [amd64]
+    build-for: [amd64]
+  - build-on: [arm64]
+    build-for: [arm64]
+
 apps:
   mdterm:
     command: bin/mdterm
@@ -20,7 +27,9 @@ apps:
 parts:
   mdterm:
     plugin: dump
-    source: https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-x64.tar.gz
+    source:
+      - on amd64: https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-x64.tar.gz
+      - on arm64: https://github.com/fasterinnerlooper/mdterm/releases/download/vVERSION_PLACEHOLDER/mdterm-linux-arm64.tar.gz
     source-type: tar
     organize:
       mdterm: bin/mdterm

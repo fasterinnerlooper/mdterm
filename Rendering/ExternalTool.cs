@@ -1,11 +1,22 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MdTerm.Rendering;
 
 /// <summary>Finds and runs the optional helper CLIs (chafa, merman-cli).</summary>
-internal static class ExternalTool
+internal static partial class ExternalTool
 {
+    /// <summary>The first <c>major.minor.patch</c> in a tool's <c>--version</c> output, or null.</summary>
+    public static Version? ParseVersion(string? output)
+    {
+        var match = VersionPattern().Match(output ?? "");
+        return match.Success && Version.TryParse(match.Value, out var version) ? version : null;
+    }
+
+    [GeneratedRegex(@"\d+\.\d+\.\d+")]
+    private static partial Regex VersionPattern();
+
     /// <summary>
     /// Absolute path of <paramref name="name"/> on PATH, or null. Never the current directory, so a
     /// repository can't plant its own helper next to the document.

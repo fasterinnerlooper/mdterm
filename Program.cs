@@ -77,8 +77,11 @@ internal class Program
             return ExitError;
         }
 
-        var pictures = CreateDiagramPictureRenderer(options);
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options), CreateDiagramRenderer(options), pictures);
+        // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
+        // for the pager, so writing them straight to stderr would leave them behind less.
+        var toolNotes = new StringWriter();
+        var pictures = CreateDiagramPictureRenderer(options, toolNotes);
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes), pictures);
 
         // less -R passes SGR only: sixel and kitty sequences would arrive as literal ^[P… text.
         var pixelGraphics = pictures != null && pictures.Protocol != GraphicsProtocol.Symbols;
@@ -106,11 +109,16 @@ internal class Program
             Console.Error.WriteLine("This is a bug in mdterm, not in your file. Set MDTERM_DEBUG=1 for details and please report it.");
             return ExitError;
         }
+        finally
+        {
+            Console.Out.Flush();
+            Console.Error.Write(toolNotes.ToString());
+        }
 
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options)
+    private static IImageRenderer? CreateImageRenderer(CliOptions options, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
@@ -118,14 +126,14 @@ internal class Program
             return null;
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var images = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
+        var images = ChafaImageRenderer.TryCreate(baseDirectory, notes);
         if (images == null && options.Images == ImageMode.On)
-            Console.Error.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
+            notes.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
 
         return images;
     }
 
-    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options)
+    private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
         // Graphics mode falls back to text, so it gets the text renderer as well.
@@ -133,30 +141,30 @@ internal class Program
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
 
-        var diagrams = MermanRenderer.TryCreate();
+        var diagrams = MermanRenderer.TryCreate(notes);
         if (diagrams == null && options.Diagrams == DiagramMode.On)
-            Console.Error.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
+            notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
     }
 
-    private static IDiagramPictureRenderer? CreateDiagramPictureRenderer(CliOptions options)
+    private static IDiagramPictureRenderer? CreateDiagramPictureRenderer(CliOptions options, TextWriter notes)
     {
         if (options.Diagrams != DiagramMode.Graphics)
             return null;
 
         if (TerminalGraphics.Detect(Environment.GetEnvironmentVariables()) is not { } protocol)
         {
-            Console.Error.WriteLine(
+            notes.WriteLine(
                 $"mdterm: no sixel or kitty graphics detected (set {TerminalGraphics.OverrideVariable}=sixels|kitty|symbols); drawing diagrams as text.");
             return null;
         }
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, Console.Error);
-        var pictures = chafa == null ? null : MermaidPictureRenderer.TryCreate(chafa, protocol);
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes, protocol, "drawing diagrams as text");
+        var pictures = chafa == null ? null : MermaidPictureRenderer.TryCreate(chafa, protocol, notes);
         if (pictures == null)
-            Console.Error.WriteLine("mdterm: --diagrams graphics needs merman-cli and chafa on PATH; drawing diagrams as text.");
+            notes.WriteLine("mdterm: --diagrams graphics needs merman-cli and chafa on PATH; drawing diagrams as text.");
 
         return pictures;
     }
@@ -250,23 +258,8 @@ internal class Program
                 UseShellExecute = false
             };
 
-            // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-            if (Path.GetFileNameWithoutExtension(pager.FileName).Equals("less", StringComparison.OrdinalIgnoreCase)
-                && Environment.GetEnvironmentVariable("LESS") == null)
-            {
-                // less strips ANSI colours unless told otherwise; respect an explicit LESS setting.
-                if (Environment.GetEnvironmentVariable("LESS") == null)
-                    psi.Environment["LESS"] = "-R";
-
-                // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less
-                // treats input as a single-byte charset and box-drawing characters come out as
-                // mojibake like "ÔöÇ". Respect an explicit charset setting.
-                if (Environment.GetEnvironmentVariable("LESSCHARSET") == null
-                    && Environment.GetEnvironmentVariable("LESSCHARDEF") == null)
-                {
-                    psi.Environment["LESSCHARSET"] = "utf-8";
-                }
-            }
+            foreach (var (key, value) in PagerResolver.PagerEnvironment(pager.FileName, Environment.GetEnvironmentVariable))
+                psi.Environment[key] = value;
 
             // If configured anyway, Windows' more.com decodes piped input with the console *input* code page (OEM, e.g.
             // 850), so UTF-8 box-drawing characters come out as "ÔöÇ". Switch it to UTF-8 while the
@@ -322,54 +315,6 @@ internal class Program
 
         var lines = content.Count(c => c == '\n');
         return lines < height;
-    }
-
-    /// <summary>
-    /// MDTERM_PAGER, then PAGER, then the platform default. An empty value (or "cat") disables paging.
-    /// </summary>
-    private static (string? Pager, string Args) ResolvePager()
-    {
-        var configured = Environment.GetEnvironmentVariable("MDTERM_PAGER")
-                         ?? Environment.GetEnvironmentVariable("PAGER");
-
-        // No default pager on Windows: more.com mangles UTF-8 (lines of box-drawing characters
-        // disappear), and less isn't installed by default. The terminal's scrollback works instead.
-        if (configured == null)
-            return OperatingSystem.IsWindows() ? (null, "") : ("less", "");
-
-        configured = configured.Trim();
-        if (configured.Length == 0 || configured == "cat")
-            return (null, "");
-
-        return SplitPagerCommand(configured, File.Exists);
-    }
-
-    /// <summary>
-    /// Splits a pager command line into program and arguments. Handles a quoted program path
-    /// ("C:\Program Files\...\less.exe" -R) and an unquoted one containing spaces, which is
-    /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
-    /// </summary>
-    internal static (string Pager, string Args) SplitPagerCommand(string command, Func<string, bool> fileExists)
-    {
-        if (command[0] == '"')
-        {
-            var close = command.IndexOf('"', 1);
-            if (close > 0)
-                return (command[1..close], command[(close + 1)..].Trim());
-        }
-
-        // Longest prefix, ending at a space, that names an existing file.
-        for (var end = command.Length; end > 0; end = command.LastIndexOf(' ', end - 1))
-        {
-            var candidate = command[..end];
-            if (fileExists(candidate) || fileExists(candidate + ".exe"))
-                return (candidate, command[end..].Trim());
-        }
-
-        var split = command.IndexOf(' ');
-        return split < 0
-            ? (command, "")
-            : (command[..split], command[(split + 1)..].TrimStart());
     }
 
     private static void RenderTableOfContents(IReadOnlyList<TocEntry> toc)

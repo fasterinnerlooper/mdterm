@@ -2,6 +2,8 @@
 
 Thanks for your interest in contributing.
 
+Before proposing a feature, check the scope line at the top of the [README](README.md): mdterm renders and exits, so interactive features (navigation, search, link following, a built-in pager) won't be accepted.
+
 ## Development requirements
 
 - .NET SDK 9.0
@@ -26,10 +28,10 @@ dotnet test tests/MdTerm.Tests/MdTerm.Tests.csproj -c Release
 
 It validates the project on:
 
-- `win-x64`
-- `linux-x64`
-- `osx-x64`
-- `osx-arm64`
+- `win-x64`, `win-arm64`
+- `linux-x64`, `linux-arm64`
+- `linux-musl-x64`, `linux-musl-arm64` (in an Alpine container)
+- `osx-x64`, `osx-arm64`
 
 ## Repository layout
 

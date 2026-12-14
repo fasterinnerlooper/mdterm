@@ -30,8 +30,11 @@ public static class PagerResolver
         string name, args;
         if (configured == null)
         {
-            // Windows ships more.com, not more.exe.
-            (name, args) = OperatingSystem.IsWindows() ? ("more.com", "") : ("less", "");
+            // No default on Windows: more.com mangles UTF-8 and colour, less isn't installed by
+            // default, and the terminal's scrollback does the job instead.
+            if (OperatingSystem.IsWindows())
+                return null;
+            (name, args) = ("less", "");
         }
         else
         {
@@ -39,10 +42,7 @@ public static class PagerResolver
             if (configured.Length == 0 || configured == "cat")
                 return null;
 
-            var split = configured.IndexOf(' ');
-            (name, args) = split < 0
-                ? (configured, "")
-                : (configured[..split], configured[(split + 1)..].TrimStart());
+            (name, args) = SplitPagerCommand(configured, File.Exists);
         }
 
         // An explicit path (absolute, or relative like ./pager) is the user's own choice in their
@@ -52,6 +52,56 @@ public static class PagerResolver
 
         var resolved = FindOnPath(name, pathVariable);
         return resolved == null ? null : new PagerCommand(resolved, args);
+    }
+
+    /// <summary>
+    /// Environment variables to set for the pager. Only <c>less</c> needs any, and each is set only
+    /// when the user hasn't configured it: an explicit <c>LESS</c> must not cost them the charset fix.
+    /// </summary>
+    internal static Dictionary<string, string> PagerEnvironment(string pagerPath, Func<string, string?> getEnv)
+    {
+        var env = new Dictionary<string, string>();
+        if (!Path.GetFileNameWithoutExtension(pagerPath).Equals("less", StringComparison.OrdinalIgnoreCase))
+            return env;
+
+        // less strips ANSI colours unless told otherwise.
+        if (getEnv("LESS") == null)
+            env["LESS"] = "-R";
+
+        // Without a UTF-8 locale (e.g. Git for Windows' less launched from PowerShell), less treats
+        // input as a single-byte charset and box-drawing characters come out as mojibake like "ÔöÇ".
+        if (getEnv("LESSCHARSET") == null && getEnv("LESSCHARDEF") == null)
+            env["LESSCHARSET"] = "utf-8";
+
+        return env;
+    }
+
+    /// <summary>
+    /// Splits a pager command line into program and arguments. Handles a quoted program path
+    /// ("C:\Program Files\...\less.exe" -R) and an unquoted one containing spaces, which is
+    /// common on Windows (C:\Program Files\Git\usr\bin\less.exe -R).
+    /// </summary>
+    internal static (string Pager, string Args) SplitPagerCommand(string command, Func<string, bool> fileExists)
+    {
+        if (command[0] == '"')
+        {
+            var close = command.IndexOf('"', 1);
+            if (close > 0)
+                return (command[1..close], command[(close + 1)..].Trim());
+        }
+
+        // Longest prefix, ending at a space, that names an existing file.
+        for (var end = command.Length; end > 0; end = command.LastIndexOf(' ', end - 1))
+        {
+            var candidate = command[..end];
+            if (fileExists(candidate) || fileExists(candidate + ".exe"))
+                return (candidate, command[end..].Trim());
+        }
+
+        var split = command.IndexOf(' ');
+        return split < 0
+            ? (command, "")
+            : (command[..split], command[(split + 1)..].TrimStart());
     }
 
     private static string? FindOnPath(string name, string? pathVariable)

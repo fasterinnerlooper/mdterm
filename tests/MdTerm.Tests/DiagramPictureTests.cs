@@ -59,19 +59,36 @@ public sealed class DiagramPictureTests
         }
     }
 
-    /// <summary>Stands in for merman-cli's PNG output.</summary>
+    /// <summary>
+    /// Stands in for merman-cli's PNG output. The probe (the first call) and <c>--version</c> are
+    /// answered separately and not recorded in <see cref="Args"/>.
+    /// </summary>
     private sealed class FakeMerman(byte[]? stdout)
     {
         public List<string[]> Args { get; } = [];
         public List<string> Sources { get; } = [];
+        public List<string[]> ProbeArgs { get; } = [];
+        public byte[]? ProbeOutput { get; set; } = Png;
 
-        public MermaidPictureRenderer With(IRasterRenderer raster, GraphicsProtocol protocol = GraphicsProtocol.Sixels)
+        public MermaidPictureRenderer With(IRasterRenderer raster, GraphicsProtocol protocol = GraphicsProtocol.Sixels, TextWriter? diagnostics = null)
             => new((args, stdin) =>
             {
-                Args.Add(args.ToArray());
-                Sources.Add(Encoding.UTF8.GetString(stdin));
+                var list = args.ToArray();
+                if (list is ["--version"])
+                    return "merman-cli 0.9.4"u8.ToArray();
+
+                var source = Encoding.UTF8.GetString(stdin!);
+                if (ProbeArgs.Count == 0)
+                {
+                    Assert.Equal(MermanRenderer.ProbeSource, source);
+                    ProbeArgs.Add(list);
+                    return ProbeOutput;
+                }
+
+                Args.Add(list);
+                Sources.Add(source);
                 return stdout;
-            }, raster, protocol);
+            }, raster, protocol, @"C:\tools\merman-cli.exe", diagnostics);
     }
 
     [Fact]
@@ -144,6 +161,69 @@ public sealed class DiagramPictureTests
     }
 
     [Fact]
+    public void Merman_IncompatibleBuild_WarnsOnceWithoutRenderingOrRaster()
+    {
+        var merman = new FakeMerman(Png) { ProbeOutput = null };
+        var raster = new FakeRaster("drawn");
+        var diagnostics = new StringWriter();
+        var pictures = merman.With(raster, diagnostics: diagnostics);
+
+        Assert.Null(pictures.Render("mermaid", "graph TD\nA-->B", 80, 40, ColorSystem.TrueColor));
+        Assert.Null(pictures.Render("mermaid", "graph TD\nC-->D", 80, 40, ColorSystem.TrueColor));
+
+        Assert.Equal(MermaidPictureRenderer.Arguments(40, 20), Assert.Single(merman.ProbeArgs));
+        Assert.Empty(merman.Args);
+        Assert.Empty(raster.Calls);
+        var line = Assert.Single(diagnostics.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("merman-cli 0.9.4", line);
+        Assert.Contains(@"C:\tools\merman-cli.exe", line);
+        Assert.Contains("drawing diagrams as text", line);
+    }
+
+    [Theory]
+    [InlineData(GraphicsProtocol.Symbols, "--format=symbols")]
+    [InlineData(GraphicsProtocol.Sixels, "--format=sixels")]
+    [InlineData(GraphicsProtocol.Kitty, "--format=kitty")]
+    public void Chafa_ProbesTheProtocolItWillDraw(GraphicsProtocol protocol, string format)
+    {
+        var calls = new List<string[]>();
+        var diagnostics = new StringWriter();
+        var chafa = new ChafaImageRenderer((args, _) =>
+        {
+            calls.Add(args.ToArray());
+            return calls[^1] is ["--version"] ? "Chafa version 1.8.0" : null;
+        }, "chafa", Path.GetTempPath(), diagnostics, protocol, "drawing diagrams as text");
+
+        Assert.Null(chafa.Render(Png, 76, 40, ColorSystem.TrueColor, protocol));
+
+        Assert.Equal(2, calls.Count);
+        Assert.Contains(format, calls[0]);
+        Assert.Equal(["--version"], calls[1]);
+        Assert.Contains("chafa 1.8.0", diagnostics.ToString());
+        Assert.Contains("drawing diagrams as text", diagnostics.ToString());
+    }
+
+    [Theory]
+    [InlineData(GraphicsProtocol.Sixels, "\u001bP")]
+    [InlineData(GraphicsProtocol.Kitty, "\u001b_G")]
+    public void Chafa_DrawsPixelFormats_WhenInstalled(GraphicsProtocol protocol, string prefix)
+    {
+        var diagnostics = new StringWriter();
+        var chafa = ChafaImageRenderer.TryCreate(Path.GetTempPath(), diagnostics, protocol);
+        if (chafa == null)
+        {
+            Assert.Null(Environment.GetEnvironmentVariable("MDTERM_REQUIRE_CHAFA"));
+            return;
+        }
+
+        var drawn = chafa.Render(ChafaImageRenderer.ProbeImage, 4, 2, ColorSystem.TrueColor, protocol);
+
+        Assert.Equal("", diagnostics.ToString());
+        Assert.NotNull(drawn);
+        Assert.StartsWith(prefix, drawn);
+    }
+
+    [Fact]
     public void RasterDeclines_ReturnsNull()
     {
         Assert.Null(new FakeMerman(Png).With(new FakeRaster(null)).Render("mermaid", "graph TD", 80, 40, ColorSystem.TrueColor));
@@ -160,6 +240,7 @@ public sealed class DiagramPictureTests
 
         Assert.Null(merman.With(new FakeRaster("drawn")).Render(language, source, maxColumns, maxRows, ColorSystem.TrueColor));
         Assert.Empty(merman.Args);
+        Assert.Empty(merman.ProbeArgs);
     }
 
     [Fact]
