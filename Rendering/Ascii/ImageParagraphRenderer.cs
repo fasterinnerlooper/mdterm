@@ -102,6 +102,21 @@ public sealed class ImageParagraphRenderer : INodeRenderer
         return sawImage;
     }
 
+    /// <summary>
+    /// Newlines first, so the terminal scrolls room for the picture and the output keeps one line per
+    /// row (the pager's fits-on-screen check counts them). Then back up to the block's top, draw with
+    /// the cursor saved (protocols disagree on where they leave it) and continue below the block.
+    /// </summary>
+    private static void WriteGraphics(TextWriter writer, ImagePicture picture)
+    {
+        var rows = picture.ReservedRows;
+        for (var i = 0; i < rows; i++)
+            writer.Write(Environment.NewLine);
+        writer.Write($"\u001b[{rows}A{Indent}\u001b7");
+        writer.Write(picture.Text);
+        writer.Write($"\u001b8\u001b[{rows}B\r");
+    }
+
     private void RenderImage(IElement img, string? href)
     {
         var console = AnsiConsole.Console;
@@ -119,13 +134,20 @@ public sealed class ImageParagraphRenderer : INodeRenderer
             return;
         }
 
-        // chafa output is raw ANSI; bypass Spectre's markup and width handling.
+        // Raw escape sequences; bypass Spectre's markup and width handling.
         var writer = console.Profile.Out.Writer;
-        foreach (var line in picture.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+        if (picture.IsGraphics)
         {
-            writer.Write(Indent);
-            writer.Write(line);
-            writer.Write(Environment.NewLine);
+            WriteGraphics(writer, picture);
+        }
+        else
+        {
+            foreach (var line in picture.Text.Replace("\r\n", "\n").TrimEnd('\n').Split('\n'))
+            {
+                writer.Write(Indent);
+                writer.Write(line);
+                writer.Write(Environment.NewLine);
+            }
         }
         writer.Flush();
 

@@ -81,23 +81,36 @@ internal class Program
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
         var pictures = CreateDiagramPictureRenderer(options, toolNotes);
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes), pictures);
+        var (images, textImages) = CreateImageRenderers(options, toolNotes);
+        var diagrams = CreateDiagramRenderer(options, toolNotes);
+        var renderer = RendererFactory.Create(options.Mode, images, diagrams, pictures);
 
-        // less -R passes SGR only: sixel and kitty sequences would arrive as literal ^[P… text.
+        // less -R passes SGR only: sixel and kitty diagram pictures would arrive as literal ^[P… text.
+        // (Native images need no such rule: they are re-rendered for the pager below.)
         var pixelGraphics = pictures != null && pictures.Protocol != GraphicsProtocol.Symbols;
 
-        void Render()
+        void Render(IDocumentRenderer documentRenderer)
         {
             RenderTableOfContents(parsed.TableOfContents);
-            renderer.RenderBody(parsed.Document);
+            documentRenderer.RenderBody(parsed.Document);
         }
 
         try
         {
             if (options.NoPager || Console.IsOutputRedirected || pixelGraphics)
-                Render();
+            {
+                Render(renderer);
+            }
             else
-                WriteWithPager(Render);
+            {
+                // A pager shows graphics sequences as junk (less -R passes colours and OSC 8 only),
+                // so paged output is rendered again with chafa or placeholders.
+                WriteWithPager(
+                    Capture(() => Render(renderer)),
+                    () => images is NativeImageRenderer { DrewNative: true }
+                        ? Capture(() => Render(RendererFactory.Create(options.Mode, textImages, diagrams, pictures)))
+                        : null);
+            }
         }
         catch (Exception ex) when (Environment.GetEnvironmentVariable("MDTERM_DEBUG") is not { Length: > 0 })
         {
@@ -118,19 +131,54 @@ internal class Program
         return ExitOk;
     }
 
-    private static IImageRenderer? CreateImageRenderer(CliOptions options, TextWriter notes)
+    /// <returns>
+    /// The renderer to use, and the text-only one (chafa, or null for placeholders) that stands in
+    /// for it when output goes through a pager.
+    /// </returns>
+    private static (IImageRenderer? Images, IImageRenderer? TextImages) CreateImageRenderers(CliOptions options, TextWriter notes)
     {
         // Auto stays off for redirected output so piping to a file or another tool gets plain placeholders.
         if (options.Images == ImageMode.Off
             || (options.Images == ImageMode.Auto && Console.IsOutputRedirected))
-            return null;
+            return (null, null);
 
         var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
-        var images = ChafaImageRenderer.TryCreate(baseDirectory, notes);
-        if (images == null && options.Images == ImageMode.On)
-            notes.WriteLine("mdterm: chafa not found on PATH; showing image placeholders.");
+        // One lookup shared by detection and cell sizing; null off Windows.
+        Func<WindowsTerminalHost?>? windowsTerminal = null;
+        if (OperatingSystem.IsWindows())
+        {
+            var host = new Lazy<WindowsTerminalHost?>(WindowsTerminalProbe.Find);
+            windowsTerminal = () => host.Value;
+        }
 
-        return images;
+        var protocol = ImageProtocolDetector.Detect(Environment.GetEnvironmentVariable, notes, windowsTerminal);
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes);
+
+        if (protocol != ImageProtocol.None)
+        {
+            var inWindowsTerminal = ImageProtocolDetector.FindWindowsTerminal(Environment.GetEnvironmentVariable, windowsTerminal) != null;
+            var cell = TerminalCellSize.Resolve(protocol, inWindowsTerminal, TerminalCellSize.Query());
+            return (new NativeImageRenderer(protocol, baseDirectory, chafa, TerminalRows, cell), chafa);
+        }
+
+        if (chafa == null && options.Images == ImageMode.On)
+            notes.WriteLine("mdterm: chafa not found on PATH and no terminal image protocol detected; showing image placeholders.");
+
+        return (chafa, chafa);
+    }
+
+    private static int? TerminalRows()
+    {
+        if (Console.IsOutputRedirected)
+            return null;
+        try
+        {
+            return Console.WindowHeight > 0 ? Console.WindowHeight : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
@@ -210,9 +258,8 @@ internal class Program
         }
     }
 
-    private static void WriteWithPager(Action renderAction)
+    private static string Capture(Action renderAction)
     {
-        // Capture Console output while rendering
         var originalOut = Console.Out;
         var sw = new StringWriter();
         Console.SetOut(sw);
@@ -225,7 +272,13 @@ internal class Program
             Console.SetOut(originalOut);
         }
 
-        var content = sw.ToString();
+        return sw.ToString();
+    }
+
+    /// <param name="content">The rendered document, for the terminal.</param>
+    /// <param name="forPager">Renders it again for a pager, or returns null when <paramref name="content"/> will do.</param>
+    private static void WriteWithPager(string content, Func<string?> forPager)
+    {
         if (string.IsNullOrEmpty(content))
             return;
 
@@ -243,6 +296,8 @@ internal class Program
             Console.Write(content);
             return;
         }
+
+        content = forPager() ?? content;
 
         try
         {

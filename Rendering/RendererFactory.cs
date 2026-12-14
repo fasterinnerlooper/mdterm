@@ -12,10 +12,10 @@ public static class RendererFactory
     /// <param name="pictures">Draws diagram code blocks as pictures, falling back to <paramref name="diagrams"/>.</param>
     public static IDocumentRenderer Create(RenderMode mode, IImageRenderer? images = null, IDiagramRenderer? diagrams = null,
         IDiagramPictureRenderer? pictures = null) => mode switch
-    {
-        RenderMode.Ascii => CreateAscii(images, diagrams, pictures),
-        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported render mode.")
-    };
+        {
+            RenderMode.Ascii => CreateAscii(images, diagrams, pictures),
+            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unsupported render mode.")
+        };
 
     private static IDocumentRenderer CreateAscii(IImageRenderer? images, IDiagramRenderer? diagrams, IDiagramPictureRenderer? pictures)
     {
