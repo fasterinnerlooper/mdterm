@@ -80,7 +80,11 @@ internal class Program
         // Helper-tool notes are held until the output (and any pager) is done: rendering is buffered
         // for the pager, so writing them straight to stderr would leave them behind less.
         var toolNotes = new StringWriter();
-        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes));
+        var pictures = CreateDiagramPictureRenderer(options, toolNotes);
+        var renderer = RendererFactory.Create(options.Mode, CreateImageRenderer(options, toolNotes), CreateDiagramRenderer(options, toolNotes), pictures);
+
+        // less -R passes SGR only: sixel and kitty sequences would arrive as literal ^[P… text.
+        var pixelGraphics = pictures != null && pictures.Protocol != GraphicsProtocol.Symbols;
 
         void Render()
         {
@@ -90,7 +94,7 @@ internal class Program
 
         try
         {
-            if (options.NoPager || Console.IsOutputRedirected)
+            if (options.NoPager || Console.IsOutputRedirected || pixelGraphics)
                 Render();
             else
                 WriteWithPager(Render);
@@ -132,6 +136,7 @@ internal class Program
     private static IDiagramRenderer? CreateDiagramRenderer(CliOptions options, TextWriter notes)
     {
         // Same rule as images: redirected output keeps the source unless asked otherwise.
+        // Graphics mode falls back to text, so it gets the text renderer as well.
         if (options.Diagrams == DiagramMode.Off
             || (options.Diagrams == DiagramMode.Auto && Console.IsOutputRedirected))
             return null;
@@ -141,6 +146,27 @@ internal class Program
             notes.WriteLine("mdterm: merman-cli not found on PATH; showing diagram source.");
 
         return diagrams;
+    }
+
+    private static IDiagramPictureRenderer? CreateDiagramPictureRenderer(CliOptions options, TextWriter notes)
+    {
+        if (options.Diagrams != DiagramMode.Graphics)
+            return null;
+
+        if (TerminalGraphics.Detect(Environment.GetEnvironmentVariables()) is not { } protocol)
+        {
+            notes.WriteLine(
+                $"mdterm: no sixel or kitty graphics detected (set {TerminalGraphics.OverrideVariable}=sixels|kitty|symbols); drawing diagrams as text.");
+            return null;
+        }
+
+        var baseDirectory = Path.GetDirectoryName(Path.GetFullPath(options.FilePath!))!;
+        var chafa = ChafaImageRenderer.TryCreate(baseDirectory, notes, protocol, "drawing diagrams as text");
+        var pictures = chafa == null ? null : MermaidPictureRenderer.TryCreate(chafa, protocol, notes);
+        if (pictures == null)
+            notes.WriteLine("mdterm: --diagrams graphics needs merman-cli and chafa on PATH; drawing diagrams as text.");
+
+        return pictures;
     }
 
     private static void TrySetUtf8Output()
