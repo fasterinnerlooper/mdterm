@@ -5,7 +5,8 @@ name: Release
 # the GitHub release. Build and publish jobs only run in the latter case.
 #
 # workflow_dispatch rebuilds and republishes an existing release tag, for
-# recovering from a failed publish without cutting a new version.
+# recovering from a failed publish without cutting a new version. With
+# nuget_only, it skips the build and every channel but nuget.org.
 
 on:
   push:
@@ -16,6 +17,11 @@ on:
         description: Existing release tag to rebuild and republish (e.g. v1.4.0)
         required: true
         type: string
+      nuget_only:
+        description: Republish to nuget.org only
+        required: false
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -72,9 +78,10 @@ jobs:
 
   # !cancelled() overrides the implicit success(), which would otherwise see
   # the skipped release-please job (on workflow_dispatch) and skip everything.
+  # Every channel except nuget hangs off build, so skipping it skips them too.
   build:
     needs: resolve
-    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && !inputs.nuget_only }}
     permissions:
       contents: read
       # SignPath's action downloads the unsigned artifact with GITHUB_TOKEN.
@@ -354,31 +361,40 @@ jobs:
 
   # .NET global tool (`dotnet tool install -g mdterm`). Framework-dependent,
   # packed from source, so it needs only the tag, not the build artifacts.
+  # Publishes through nuget.org trusted publishing: the policy names this
+  # file (release.yml), so renaming it breaks the login. NUGET_USER is the
+  # nuget.org profile that owns the policy; leaving it unset skips the job.
   nuget:
     needs: resolve
-    if: ${{ !cancelled() && needs.resolve.result == 'success' }}
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && vars.NUGET_USER != '' }}
     runs-on: ubuntu-latest
+    # The trusted-publishing policy checks the token's environment claim.
+    environment: production
     permissions:
       contents: read
+      id-token: write
     env:
       VERSION: ${{ needs.resolve.outputs.version }}
-      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: env.NUGET_API_KEY != ''
         with:
           ref: ${{ needs.resolve.outputs.tag }}
       - name: Setup .NET
-        if: env.NUGET_API_KEY != ''
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: "9.0.x"
       - name: Pack tool
-        if: env.NUGET_API_KEY != ''
         run: dotnet pack MdTerm.csproj -c Release -p:Version="$VERSION" -p:ContinuousIntegrationBuild=true -o ./nupkg
+      # The key lives one hour, so log in after the pack, right before the push.
+      - name: NuGet login
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
       # --skip-duplicate keeps a workflow_dispatch rerun of a published tag green.
       - name: Publish to nuget.org
-        if: env.NUGET_API_KEY != ''
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
         run: dotnet nuget push "./nupkg/mdterm.${VERSION}.nupkg" --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY" --skip-duplicate
 
   aur:

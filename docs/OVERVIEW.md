@@ -146,7 +146,7 @@ main ──► build.yml: build + test on 8 RIDs
 |---|---|---|
 | `build.yml` | push / PR to `main` | `dotnet build MdTerm.csproj -c Release -r <rid>` and `dotnet test` on `win-x64` (windows-latest), `linux-x64` (ubuntu-latest), `osx-x64` (macos-15), `osx-arm64` (macos-latest), `win-arm64` (windows-11-arm), `linux-arm64` (ubuntu-24.04-arm). Job `build-musl` runs the same build and test for `linux-musl-x64` (ubuntu-latest) and `linux-musl-arm64` (ubuntu-24.04-arm) via `docker run` in `mcr.microsoft.com/dotnet/sdk:9.0-alpine`, with Alpine's chafa. CI only. |
 | `pr-title.yml` | `pull_request_target` | Lints the PR title against Conventional Commits; the squash commit title is what release-please parses. Never checks out PR code. |
-| `release.yml` | push to `main`; `workflow_dispatch` with `tag` | release-please, then the build/publish chain below. Dispatch rebuilds and republishes an **existing** tag. |
+| `release.yml` | push to `main`; `workflow_dispatch` with `tag` (and optional `nuget_only`) | release-please, then the build/publish chain below. Dispatch rebuilds and republishes an **existing** tag; `nuget_only` skips `build` and so every channel but NuGet. |
 | `scoop.yml` | `release: published` | Second Scoop publisher, added directly to `main`; broken and removed in #71 (see §4). |
 
 Versioning comes from `release-please-config.json`:
@@ -179,7 +179,7 @@ Workflow-level `permissions: {}`; each job grants only what it needs. Concurrenc
 | Chocolatey | `choco pack` + `choco push` on `windows-latest` | `CHOCOLATEY_API_KEY` | Install script downloads the release zip and verifies SHA-256 |
 | Snap Store | `snapcore/action-build` + `action-publish`, `stable`; one leg each on `ubuntu-latest` (amd64) and `ubuntu-24.04-arm` (arm64) | `SNAPCRAFT_STORE_CREDENTIALS` | Secret unset → skipped |
 | AUR | `KSXGitHub/github-actions-deploy-aur` (regenerates `.SRCINFO`) | `AUR_SSH_PRIVATE_KEY` | Source package: builds the tagged source tarball with `dotnet-sdk-9.0`, framework-dependent on `dotnet-runtime-9.0` (`x86_64`, `aarch64`) |
-| NuGet (.NET tool) | `dotnet pack` + `dotnet nuget push --skip-duplicate`, needs only `resolve` | `NUGET_API_KEY` | Framework-dependent global tool `mdterm` (`PackAsTool` in `MdTerm.csproj`); version is `<Version>`, which release-please bumps |
+| NuGet (.NET tool) | `dotnet pack` + `dotnet nuget push --skip-duplicate`, needs only `resolve`; key from trusted publishing (`NuGet/login`, OIDC, environment `production`) | Variable `NUGET_USER` (unset → skipped) | Framework-dependent global tool `mdterm` (`PackAsTool` in `MdTerm.csproj`); version is `<Version>`, which release-please bumps |
 | Homebrew | Clone `fasterinnerlooper/homebrew-tap`, copy `Formula/mdterm.rb`, push | `HOMEBREW_TAP_DEPLOY_KEY` | Source formula; builds with `dotnet@9` at install time. Skipped until the tap repo and its deploy key exist |
 
 ### Packaging templates
@@ -205,7 +205,7 @@ Weekly on Tuesdays, grouped, with at most 5 PRs per ecosystem:
 
 ### Secrets
 
-Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`), `NUGET_API_KEY` (nuget.org key scoped to push `mdterm`), `HOMEBREW_TAP_DEPLOY_KEY` (not yet created). Defined but unreferenced: `HOMEBREW_TAP_TOKEN` (superseded by the deploy key), `RELEASE_TOKEN`.
+Used by workflows: `SIGNPATH_API_TOKEN` (plus variables `SIGNPATH_ORGANIZATION_ID`, optional `SIGNPATH_PROJECT_SLUG` / `SIGNPATH_SIGNING_POLICY_SLUG`, defaulting to `mdterm` / `release-signing`), `WINGET_TOKEN`, `SCOOP_BUCKET_TOKEN`, `CHOCOLATEY_API_KEY`, `AUR_SSH_PRIVATE_KEY`, `SNAPCRAFT_STORE_CREDENTIALS` (unset), `SCOOP_DEPLOY_KEY` (`scoop.yml`), `HOMEBREW_TAP_DEPLOY_KEY` (not yet created). Variable `NUGET_USER`: nuget.org profile that owns the trusted-publishing policy (workflow `release.yml`, environment `production`; no NuGet secret). Defined but unreferenced: `HOMEBREW_TAP_TOKEN` (superseded by the deploy key), `RELEASE_TOKEN`.
 
 ### Repo settings release-please depends on
 
